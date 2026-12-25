@@ -1,0 +1,59 @@
+{
+  "app": {
+    "name": "Raudhatul Iman Academy",
+    "tagline": "Nurturing Faith, Knowledge, and Character",
+    "addressPlaceholder": "[PLACEHOLDER: School Street Address, City, State]",
+    "phonePlaceholder": "[PLACEHOLDER: +234 000 000 0000]",
+    "emailPlaceholder": "[PLACEHOLDER: info@raudhatulimanacademy.edu.ng]"
+  },
+  "nav": {
+    "home": "Home",
+    "about": "About",
+    "admissions": "Admissions",
+    "studentLogin": "Student Login",
+    "parentLogin": "Parent Login",
+    "staffLogin": "Staff Login",
+    "portal": "My Portal",
+    "logout": "Sign Out"
+  },
+  "sections": {
+    "western": "Western Education",
+    "westernDesc": "Structured primary and secondary academic curriculum.",
+    "islamiyya": "Islamiyya Section",
+    "islamiyyaDesc": "Foundational Islamic studies, Fiqh, Hadith, Seerah, and Arabic.",
+    "tahfiz": "Tahfiz Section",
+    "tahfizDesc": "Guided Qur'an memorisation, revision, and Tajweed mastery."
+  },
+  "auth": {
+    "signInTitle": "Sign In",
+    "studentPortalTitle": "Student Portal Login",
+    "parentPortalTitle": "Parent Portal Login",
+    "staffPortalTitle": "Staff & Admin Portal Login",
+    "emailLabel": "Email Address",
+    "passwordLabel": "Password",
+    "signInButton": "Sign In",
+    "signingIn": "Signing in...",
+    "mfaTitle": "Two-Step Verification Required",
+    "mfaSubtitle": "Admin and Bursar accounts require two-step verification.",
+    "mfaCodeLabel": "6-digit Authenticator Code",
+    "mfaVerifyButton": "Verify & Continue",
+    "invalidCredentials": "Invalid email or password.",
+    "rateLimited": "Too many attempts. Please wait a moment and try again.",
+    "suspended": "This account is suspended. Please contact the school Admin."
+  },
+  "admin": {
+    "title": "Admin Control Centre",
+    "logoSettings": "School Logo & Branding",
+    "uploadLogo": "Upload New Logo",
+    "translations": "Language & Translations",
+    "rolesOverview": "User Roles & Accounts",
+    "academicStructure": "Sessions, Terms & Sections"
+  },
+  "common": {
+    "language": "Language",
+    "loading": "Loading...",
+    "save": "Save Changes",
+    "saved": "Saved successfully",
+    "phaseBadge": "Phase 1 Foundation Active"
+  }
+}

@@ -1,0 +1,250 @@
+import crypto from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import * as XLSX from "xlsx";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getCurrentUserContext } from "@/lib/auth/roles";
+import { provisionStudentAndParent } from "@/lib/registration/create-accounts";
+
+const directStudentSchema = z.object({
+  action: z.literal("direct_student"),
+  full_name: z.string().min(2),
+  gender: z.enum(["male", "female"]),
+  sections: z.array(z.enum(["western", "islamiyya", "tahfiz"])).min(1),
+  parent_email: z.string().email(),
+  parent_phone: z.string().min(6),
+  parent_name: z.string().min(2),
+});
+
+const directStaffSchema = z.object({
+  action: z.literal("direct_staff"),
+  full_name: z.string().min(2),
+  email: z.string().email(),
+  phone: z.string().optional(),
+  role: z.enum(["admin", "bursar", "teacher", "staff", "facilitator"]),
+});
+
+const lifecycleSchema = z.object({
+  action: z.literal("lifecycle"),
+  studentId: z.string().uuid(),
+  lifecycleAction: z.enum([
+    "promoted",
+    "transferred",
+    "withdrawn",
+    "graduated",
+    "returning_registered",
+  ]),
+  notes: z.string().max(300).optional(),
+});
+
+const archiveSchema = z.object({
+  action: z.literal("archive_student"),
+  studentId: z.string().uuid(),
+});
+
+export async function POST(request: NextRequest) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Supabase is not configured." },
+      { status: 503 }
+    );
+  }
+
+  const user = await getCurrentUserContext();
+  if (!user || user.role !== "admin" || user.aal !== "aal2") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  const contentType = request.headers.get("content-type") ?? "";
+
+  // Handle multipart Excel/CSV bulk import
+  if (contentType.includes("multipart/form-data")) {
+    const formData = await request.formData();
+    const file = formData.get("file");
+    if (!(file instanceof File)) {
+      return NextResponse.json({ error: "No file uploaded." }, { status: 400 });
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const workbook = XLSX.read(buffer, { type: "buffer" });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+
+    const rowSchema = z.object({
+      full_name: z.string().min(2),
+      gender: z.enum(["male", "female"]),
+      sections: z.string().min(1),
+      parent_email: z.string().email(),
+      parent_phone: z.coerce.string().min(6),
+      parent_name: z.string().min(2),
+    });
+
+    const errors: Array<{ row: number; error: string }> = [];
+    let imported = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const parsedRow = rowSchema.safeParse(rows[i]);
+      if (!parsedRow.success) {
+        errors.push({
+          row: i + 2,
+          error: parsedRow.error.issues[0]?.message ?? "Invalid row",
+        });
+        continue;
+      }
+
+      const rawSections = parsedRow.data.sections
+        .split(",")
+        .map((s) => s.trim().toLowerCase())
+        .filter(
+          (s): s is "western" | "islamiyya" | "tahfiz" =>
+            s === "western" || s === "islamiyya" || s === "tahfiz"
+        );
+
+      if (rawSections.length === 0) {
+        errors.push({ row: i + 2, error: "No valid sections (western/islamiyya/tahfiz)." });
+        continue;
+      }
+
+      try {
+        await provisionStudentAndParent(
+          {
+            full_name: parsedRow.data.full_name,
+            gender: parsedRow.data.gender,
+            sections: rawSections,
+            parent: {
+              guardian_name: parsedRow.data.parent_name,
+              phone: parsedRow.data.parent_phone,
+              email: parsedRow.data.parent_email,
+              data_consent: true,
+            },
+          },
+          user.id
+        );
+        imported += 1;
+      } catch (err) {
+        errors.push({
+          row: i + 2,
+          error: err instanceof Error ? err.message : "Import failed",
+        });
+      }
+    }
+
+    return NextResponse.json({ ok: true, imported, errors });
+  }
+
+  const body = await request.json().catch(() => null);
+  const action = body?.action;
+
+  if (action === "direct_student") {
+    const parsed = directStudentSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid student fields." }, { status: 400 });
+    }
+    try {
+      const res = await provisionStudentAndParent(
+        {
+          full_name: parsed.data.full_name,
+          gender: parsed.data.gender,
+          sections: parsed.data.sections,
+          parent: {
+            guardian_name: parsed.data.parent_name,
+            phone: parsed.data.parent_phone,
+            email: parsed.data.parent_email,
+            data_consent: true,
+          },
+        },
+        user.id
+      );
+      return NextResponse.json({ ok: true, ...res });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Failed." },
+        { status: 500 }
+      );
+    }
+  }
+
+  if (action === "direct_staff") {
+    const parsed = directStaffSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid staff fields." }, { status: 400 });
+    }
+    const admin = createAdminClient();
+    const tempPassword = crypto.randomBytes(12).toString("base64url");
+    const { data: authUser, error: authErr } =
+      await admin.auth.admin.createUser({
+        email: parsed.data.email.trim().toLowerCase(),
+        password: tempPassword,
+        email_confirm: true,
+      });
+
+    if (authErr || !authUser.user) {
+      return NextResponse.json(
+        { error: authErr?.message ?? "Could not create staff user." },
+        { status: 500 }
+      );
+    }
+
+    const { error: pErr } = await admin.from("profiles").insert({
+      id: authUser.user.id,
+      full_name: parsed.data.full_name,
+      email: parsed.data.email.trim().toLowerCase(),
+      phone: parsed.data.phone ?? null,
+      role: parsed.data.role,
+      status: "active",
+    });
+
+    if (pErr) {
+      return NextResponse.json({ error: pErr.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ ok: true, staffId: authUser.user.id });
+  }
+
+  const supabase = await createClient();
+
+  if (action === "lifecycle") {
+    const parsed = lifecycleSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid lifecycle action." }, { status: 400 });
+    }
+
+    const statusMap: Record<string, "active" | "withdrawn" | "graduated"> = {
+      promoted: "active",
+      transferred: "active",
+      returning_registered: "active",
+      withdrawn: "withdrawn",
+      graduated: "graduated",
+    };
+
+    await supabase
+      .from("students")
+      .update({ status: statusMap[parsed.data.lifecycleAction] })
+      .eq("id", parsed.data.studentId);
+
+    await supabase.from("student_lifecycle_logs").insert({
+      student_id: parsed.data.studentId,
+      action: parsed.data.lifecycleAction,
+      notes: parsed.data.notes ?? null,
+      actor_id: user.id,
+    });
+
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "archive_student") {
+    const parsed = archiveSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid student ID." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("students")
+      .update({ archived_at: new Date().toISOString() })
+      .eq("id", parsed.data.studentId);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
+}

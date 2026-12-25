@@ -1,0 +1,60 @@
+{
+  "_reviewNote": "[REVIEW NEEDED: Human Hausa translation review required]",
+  "app": {
+    "name": "Raudhatul Iman Academy",
+    "tagline": "Reno da Imani, Ilimi, da Kyakkyawan Halaye [REVIEW NEEDED]",
+    "addressPlaceholder": "[PLACEHOLDER: Adireshin Makaranta, Gari, Jiha]",
+    "phonePlaceholder": "[PLACEHOLDER: +234 000 000 0000]",
+    "emailPlaceholder": "[PLACEHOLDER: info@raudhatulimanacademy.edu.ng]"
+  },
+  "nav": {
+    "home": "Gida [REVIEW NEEDED]",
+    "about": "Game da Mu [REVIEW NEEDED]",
+    "admissions": "Shiga Makaranta [REVIEW NEEDED]",
+    "studentLogin": "Shigar Dalibi [REVIEW NEEDED]",
+    "parentLogin": "Shigar Iyaye [REVIEW NEEDED]",
+    "staffLogin": "Shigar Ma'aikata [REVIEW NEEDED]",
+    "portal": "Shafina [REVIEW NEEDED]",
+    "logout": "Fita [REVIEW NEEDED]"
+  },
+  "sections": {
+    "western": "Ilimin Zamani [REVIEW NEEDED]",
+    "westernDesc": "Tsarin karatun firamare da sakandare. [REVIEW NEEDED]",
+    "islamiyya": "Bangaren Islamiyya [REVIEW NEEDED]",
+    "islamiyyaDesc": "Karatun Addinin Musulunci, Fikihu, Hadisi, Sira, da Larabci. [REVIEW NEEDED]",
+    "tahfiz": "Bangaren Tahfiz [REVIEW NEEDED]",
+    "tahfizDesc": "Haddar Al-Qur'ani mai girma, bita, da Tajwidi. [REVIEW NEEDED]"
+  },
+  "auth": {
+    "signInTitle": "Shiga [REVIEW NEEDED]",
+    "studentPortalTitle": "Shigar Dalibai [REVIEW NEEDED]",
+    "parentPortalTitle": "Shigar Iyaye [REVIEW NEEDED]",
+    "staffPortalTitle": "Shigar Ma'aikata da Admin [REVIEW NEEDED]",
+    "emailLabel": "Imel [REVIEW NEEDED]",
+    "passwordLabel": "Kalmar Sirri [REVIEW NEEDED]",
+    "signInButton": "Shiga [REVIEW NEEDED]",
+    "signingIn": "Ana shiga... [REVIEW NEEDED]",
+    "mfaTitle": "Tabbatarwa Mataki na Biyu [REVIEW NEEDED]",
+    "mfaSubtitle": "Asusun Admin da Bursar suna bukatar tabbatarwa mataki na biyu. [REVIEW NEEDED]",
+    "mfaCodeLabel": "Lambar Tabbatarwa mai Lamba 6 [REVIEW NEEDED]",
+    "mfaVerifyButton": "Tabbatar ka Ci gaba [REVIEW NEEDED]",
+    "invalidCredentials": "Imel ko kalmar sirri ba daidai ba ne. [REVIEW NEEDED]",
+    "rateLimited": "An yi yunkuri da yawa. Da fatan za a jira kadan. [REVIEW NEEDED]",
+    "suspended": "An dakatar da wannan asusun. Tuntuɓi Admin. [REVIEW NEEDED]"
+  },
+  "admin": {
+    "title": "Cibiyar Gudanarwar Admin [REVIEW NEEDED]",
+    "logoSettings": "Tambarin Makaranta [REVIEW NEEDED]",
+    "uploadLogo": "Dora Sabon Tambari [REVIEW NEEDED]",
+    "translations": "Harsuna da Fassara [REVIEW NEEDED]",
+    "rolesOverview": "Matsayin Masu Amfani [REVIEW NEEDED]",
+    "academicStructure": "Zangon Karatu da Bangarori [REVIEW NEEDED]"
+  },
+  "common": {
+    "language": "Harshe [REVIEW NEEDED]",
+    "loading": "Ana lodawa... [REVIEW NEEDED]",
+    "save": "Ajiye Canje-canje [REVIEW NEEDED]",
+    "saved": "An ajiye cikin nasara [REVIEW NEEDED]",
+    "phaseBadge": "Mataki na 1 yana aiki [REVIEW NEEDED]"
+  }
+}

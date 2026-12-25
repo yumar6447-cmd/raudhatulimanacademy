@@ -1,0 +1,60 @@
+{
+  "_reviewNote": "[REVIEW NEEDED: Human Arabic translation review required]",
+  "app": {
+    "name": "أكاديمية روضة الإيمان",
+    "tagline": "تنشئة الإيمان والعلم والأخلاق [REVIEW NEEDED]",
+    "addressPlaceholder": "[PLACEHOLDER: عنوان المدرسة، المدينة، الولاية]",
+    "phonePlaceholder": "[PLACEHOLDER: +234 000 000 0000]",
+    "emailPlaceholder": "[PLACEHOLDER: info@raudhatulimanacademy.edu.ng]"
+  },
+  "nav": {
+    "home": "الرئيسية [REVIEW NEEDED]",
+    "about": "عن الأكاديمية [REVIEW NEEDED]",
+    "admissions": "القبول والتسجيل [REVIEW NEEDED]",
+    "studentLogin": "دخول الطالب [REVIEW NEEDED]",
+    "parentLogin": "دخول ولي الأمر [REVIEW NEEDED]",
+    "staffLogin": "دخول الموظفين [REVIEW NEEDED]",
+    "portal": "بوابتـي [REVIEW NEEDED]",
+    "logout": "تسجيل الخروج [REVIEW NEEDED]"
+  },
+  "sections": {
+    "western": "التعليم النظامي [REVIEW NEEDED]",
+    "westernDesc": "مناهج دراسية منظمة للمرحلتين الابتدائية والثانوية. [REVIEW NEEDED]",
+    "islamiyya": "قسم الإسلامية [REVIEW NEEDED]",
+    "islamiyyaDesc": "العلوم الإسلامية والفقه والحديث والسيرة واللغة العربية. [REVIEW NEEDED]",
+    "tahfiz": "قسم التحفيظ [REVIEW NEEDED]",
+    "tahfizDesc": "حفظ القرآن الكريم والمراجعة وإتقان التجويد. [REVIEW NEEDED]"
+  },
+  "auth": {
+    "signInTitle": "تسجيل الدخول [REVIEW NEEDED]",
+    "studentPortalTitle": "دخول بوابة الطالب [REVIEW NEEDED]",
+    "parentPortalTitle": "دخول بوابة ولي الأمر [REVIEW NEEDED]",
+    "staffPortalTitle": "دخول الموظفين والإدارة [REVIEW NEEDED]",
+    "emailLabel": "البريد الإلكتروني [REVIEW NEEDED]",
+    "passwordLabel": "كلمة المرور [REVIEW NEEDED]",
+    "signInButton": "دخول [REVIEW NEEDED]",
+    "signingIn": "جارٍ تسجيل الدخول... [REVIEW NEEDED]",
+    "mfaTitle": "التحقق بخطوتين مطلوب [REVIEW NEEDED]",
+    "mfaSubtitle": "تتطلب حسابات المدير وأمين الصندوق التحقق بخطوتين. [REVIEW NEEDED]",
+    "mfaCodeLabel": "رمز التحقق المكون من 6 أرقام [REVIEW NEEDED]",
+    "mfaVerifyButton": "تحقق واستمر [REVIEW NEEDED]",
+    "invalidCredentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة. [REVIEW NEEDED]",
+    "rateLimited": "محاولات كثيرة جداً. يرجى الانتظار قليلاً. [REVIEW NEEDED]",
+    "suspended": "تم تعليق هذا الحساب. يرجى التواصل مع الإدارة. [REVIEW NEEDED]"
+  },
+  "admin": {
+    "title": "مركز تحكم الإدارة [REVIEW NEEDED]",
+    "logoSettings": "شعار المدرسة والهوية [REVIEW NEEDED]",
+    "uploadLogo": "رفع شعار جديد [REVIEW NEEDED]",
+    "translations": "اللغات والترجمة [REVIEW NEEDED]",
+    "rolesOverview": "الأدوار والحسابات [REVIEW NEEDED]",
+    "academicStructure": "الأعوام والفصول والأقسام [REVIEW NEEDED]"
+  },
+  "common": {
+    "language": "اللغة [REVIEW NEEDED]",
+    "loading": "جارٍ التحميل... [REVIEW NEEDED]",
+    "save": "حفظ التغييرات [REVIEW NEEDED]",
+    "saved": "تم الحفظ بنجاح [REVIEW NEEDED]",
+    "phaseBadge": "المرحلة الأولى نشطة [REVIEW NEEDED]"
+  }
+}

@@ -1,0 +1,341 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+interface StudentRow {
+  id: string;
+  admission_number: string;
+  full_name: string;
+  gender: string;
+  status: string;
+  archived_at: string | null;
+}
+
+export function AdminRecordsManager({
+  students,
+}: {
+  students: StudentRow[];
+}) {
+  const router = useRouter();
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Direct Student state
+  const [sName, setSName] = useState("");
+  const [sGender, setSGender] = useState<"male" | "female">("male");
+  const [sSections, setSSections] = useState<string[]>(["western"]);
+  const [pName, setPName] = useState("");
+  const [pEmail, setPEmail] = useState("");
+  const [pPhone, setPPhone] = useState("");
+
+  // Direct Staff state
+  const [staffName, setStaffName] = useState("");
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffRole, setStaffRole] = useState("teacher");
+
+  async function postJson(body: Record<string, unknown>, msg: string) {
+    setFeedback(null);
+    const res = await fetch("/api/admin/records", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setFeedback(data.error ?? "Action failed.");
+      return;
+    }
+    setFeedback(
+      data.admissionNumber ? `${msg} (${data.admissionNumber})` : msg
+    );
+    router.refresh();
+  }
+
+  async function handleBulkImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFeedback("Importing Excel/CSV...");
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const res = await fetch("/api/admin/records", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setFeedback(data.error ?? "Bulk import failed.");
+      return;
+    }
+    const errCount = data.errors?.length ?? 0;
+    setFeedback(
+      `Imported ${data.imported} student(s). Validation errors: ${errCount}.`
+    );
+    router.refresh();
+  }
+
+  return (
+    <div className="space-y-8">
+      {feedback && (
+        <div
+          role="status"
+          className="rounded-xl border border-brand-green-200 bg-brand-green-50 px-4 py-3 text-sm font-medium text-brand-green-900"
+        >
+          {feedback}
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Direct Student Registration */}
+        <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-brand-blue-900">
+            Register Student Directly
+          </h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              postJson(
+                {
+                  action: "direct_student",
+                  full_name: sName,
+                  gender: sGender,
+                  sections: sSections,
+                  parent_name: pName,
+                  parent_email: pEmail,
+                  parent_phone: pPhone,
+                },
+                "Student registered"
+              );
+              setSName("");
+              setPName("");
+              setPEmail("");
+              setPPhone("");
+            }}
+            className="mt-4 space-y-3"
+          >
+            <input
+              type="text"
+              required
+              value={sName}
+              onChange={(e) => setSName(e.target.value)}
+              placeholder="Student Full Name"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <select
+              value={sGender}
+              onChange={(e) => setSGender(e.target.value as "male" | "female")}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+            <div className="flex flex-wrap gap-3 text-xs">
+              {["western", "islamiyya", "tahfiz"].map((sec) => (
+                <label key={sec} className="inline-flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={sSections.includes(sec)}
+                    onChange={() =>
+                      setSSections((prev) =>
+                        prev.includes(sec)
+                          ? prev.filter((x) => x !== sec)
+                          : [...prev, sec]
+                      )
+                    }
+                  />
+                  {sec}
+                </label>
+              ))}
+            </div>
+            <input
+              type="text"
+              required
+              value={pName}
+              onChange={(e) => setPName(e.target.value)}
+              placeholder="Parent/Guardian Name"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <input
+              type="email"
+              required
+              value={pEmail}
+              onChange={(e) => setPEmail(e.target.value)}
+              placeholder="Parent Email"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <input
+              type="tel"
+              required
+              value={pPhone}
+              onChange={(e) => setPPhone(e.target.value)}
+              placeholder="Parent Phone"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded-xl bg-brand-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-blue-700"
+            >
+              Register Student
+            </button>
+          </form>
+        </section>
+
+        {/* Direct Staff + Bulk Excel Import */}
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-brand-green-100 bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-bold text-brand-green-900">
+              Register Staff Account
+            </h2>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                postJson(
+                  {
+                    action: "direct_staff",
+                    full_name: staffName,
+                    email: staffEmail,
+                    role: staffRole,
+                  },
+                  "Staff account created."
+                );
+                setStaffName("");
+                setStaffEmail("");
+              }}
+              className="mt-4 space-y-3"
+            >
+              <input
+                type="text"
+                required
+                value={staffName}
+                onChange={(e) => setStaffName(e.target.value)}
+                placeholder="Staff Full Name"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="email"
+                required
+                value={staffEmail}
+                onChange={(e) => setStaffEmail(e.target.value)}
+                placeholder="Staff Email"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <select
+                value={staffRole}
+                onChange={(e) => setStaffRole(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="teacher">Teacher</option>
+                <option value="bursar">Bursar (2FA required)</option>
+                <option value="staff">Staff</option>
+                <option value="facilitator">Entrepreneurship Facilitator</option>
+                <option value="admin">Admin (2FA required)</option>
+              </select>
+              <button
+                type="submit"
+                className="rounded-xl bg-brand-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-green-700"
+              >
+                Create Staff Account
+              </button>
+            </form>
+          </section>
+
+          <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-bold text-brand-blue-900">
+              Bulk Import Students (Excel / CSV)
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Required columns: <code>full_name</code>, <code>gender</code>,{" "}
+              <code>sections</code> (comma-separated: western,islamiyya,tahfiz),{" "}
+              <code>parent_name</code>, <code>parent_email</code>,{" "}
+              <code>parent_phone</code>.
+            </p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleBulkImport}
+              className="mt-3 block w-full text-xs text-slate-700"
+            />
+          </section>
+        </div>
+      </div>
+
+      {/* Student Roster & Lifecycle Actions */}
+      <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-bold text-brand-blue-900">
+          Student Records &amp; Lifecycle
+        </h2>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 text-slate-600">
+              <tr>
+                <th className="py-2 pr-3">Admission No</th>
+                <th className="py-2 pr-3">Full Name</th>
+                <th className="py-2 pr-3">Gender</th>
+                <th className="py-2 pr-3">Status</th>
+                <th className="py-2">Lifecycle Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {students.map((st) => (
+                <tr key={st.id}>
+                  <td className="py-2.5 pr-3 font-mono font-semibold">
+                    {st.admission_number}
+                  </td>
+                  <td className="py-2.5 pr-3">{st.full_name}</td>
+                  <td className="py-2.5 pr-3 capitalize">{st.gender}</td>
+                  <td className="py-2.5 pr-3 uppercase">
+                    {st.archived_at ? "archived" : st.status}
+                  </td>
+                  <td className="py-2.5 flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        "promoted",
+                        "transferred",
+                        "withdrawn",
+                        "graduated",
+                        "returning_registered",
+                      ] as const
+                    ).map((act) => (
+                      <button
+                        key={act}
+                        type="button"
+                        onClick={() =>
+                          postJson(
+                            {
+                              action: "lifecycle",
+                              studentId: st.id,
+                              lifecycleAction: act,
+                            },
+                            `Student marked as ${act}.`
+                          )
+                        }
+                        className="rounded-md border border-slate-200 px-2 py-0.5 hover:bg-brand-blue-50"
+                      >
+                        {act.replace("_", " ")}
+                      </button>
+                    ))}
+                    {!st.archived_at && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          postJson(
+                            { action: "archive_student", studentId: st.id },
+                            "Student archived."
+                          )
+                        }
+                        className="rounded-md border border-amber-200 px-2 py-0.5 text-amber-800 hover:bg-amber-50"
+                      >
+                        archive
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
