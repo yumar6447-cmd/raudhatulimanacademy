@@ -71,28 +71,40 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("admission_applications")
-    .insert({
-      applicant_data: parsed.data.student,
-      parent_data: parsed.data.parent,
-      requested_sections: {
-        sections: parsed.data.sections,
-        classes: parsed.data.requested_classes ?? {},
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("admission_applications")
+      .insert({
+        applicant_data: parsed.data.student,
+        parent_data: parsed.data.parent,
+        requested_sections: {
+          sections: parsed.data.sections,
+          classes: parsed.data.requested_classes ?? {},
+        },
+        custom_fields: parsed.data.custom_fields ?? {},
+        is_returning_student: parsed.data.is_returning_student ?? false,
+        existing_admission_number:
+          parsed.data.existing_admission_number?.trim() || null,
+        status: "pending",
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ ok: true, reference: data.id });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? `Database connection error: ${err.message}`
+            : "Database connection failed.",
       },
-      custom_fields: parsed.data.custom_fields ?? {},
-      is_returning_student: parsed.data.is_returning_student ?? false,
-      existing_admission_number:
-        parsed.data.existing_admission_number?.trim() || null,
-      status: "pending",
-    })
-    .select("id")
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+      { status: 503 }
+    );
   }
-
-  return NextResponse.json({ ok: true, reference: data.id });
 }
