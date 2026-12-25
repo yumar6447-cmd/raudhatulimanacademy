@@ -22,7 +22,7 @@ export function PortalShell({
   children,
 }: PortalShellProps) {
   return (
-    <div className="min-h-screen bg-brand-blue-50/30">
+    <div className="min-h-screen bg-brand-blue-50/20">
       <header className="border-b border-brand-blue-100 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <Link href="/" className="flex items-center gap-3">

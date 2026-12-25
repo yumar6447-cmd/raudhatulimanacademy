@@ -18,7 +18,7 @@ export async function PublicShell({
   const dashboardHref = user ? ROLE_HOME_PATHS[user.role] : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-brand-blue-50/50 via-white to-brand-green-50/30">
+    <div className="flex min-h-screen flex-col bg-gradient-to-b from-brand-blue-50/35 via-transparent to-brand-green-50/25">
       <Navbar
         locale={locale}
         dict={dict}

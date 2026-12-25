@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { getServerI18n } from "@/lib/i18n/server";
+import { getSchoolSettings } from "@/lib/supabase/server";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { LogoWatermark } from "@/components/LogoWatermark";
 
 export const metadata: Metadata = {
   title: "Raudhatul Iman Academy — School Management System",
@@ -14,13 +16,17 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { locale, dir } = await getServerI18n();
+  const [{ locale, dir }, settings] = await Promise.all([
+    getServerI18n(),
+    getSchoolSettings(),
+  ]);
 
   return (
     <html lang={locale} dir={dir}>
-      <body className="min-h-screen bg-white text-slate-900 antialiased">
+      <body className="relative min-h-screen bg-white text-slate-900 antialiased">
+        <LogoWatermark logoUrl={settings.logo_url} />
         <ServiceWorkerRegister />
-        {children}
+        <div className="relative z-10">{children}</div>
       </body>
     </html>
   );
