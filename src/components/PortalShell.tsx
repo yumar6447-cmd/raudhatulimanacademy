@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SchoolLogo } from "@/components/SchoolLogo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import type { Dictionary, Locale } from "@/lib/i18n/config";
-import type { UserContext } from "@/lib/auth/roles";
+import { ROLE_HOME_PATHS, type UserContext } from "@/lib/auth/roles";
 
 interface PortalShellProps {
   user: UserContext;
@@ -38,6 +38,18 @@ export function PortalShell({
           </Link>
 
           <div className="flex flex-wrap items-center gap-3 text-sm">
+            <Link
+              href="/"
+              className="rounded-lg border border-brand-green-200 bg-brand-green-50 px-3 py-1 text-xs font-semibold text-brand-green-800 hover:bg-brand-green-100"
+            >
+              Home Site
+            </Link>
+            <Link
+              href={ROLE_HOME_PATHS[user.role]}
+              className="rounded-lg bg-brand-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-blue-700"
+            >
+              Dashboard
+            </Link>
             <Link
               href="/portal/chat"
               className="rounded-lg border border-brand-blue-200 px-3 py-1 text-xs font-semibold text-brand-blue-800 hover:bg-brand-blue-50"

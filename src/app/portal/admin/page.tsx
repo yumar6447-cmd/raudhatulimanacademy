@@ -156,6 +156,17 @@ export default async function AdminPortalPage() {
               Publish positions and shortlist applicants.
             </p>
           </Link>
+          <Link
+            href="/portal/admin/super"
+            className="rounded-2xl border border-brand-blue-300 bg-brand-blue-50 p-5 shadow-sm transition hover:bg-brand-blue-100"
+          >
+            <h3 className="font-semibold text-brand-blue-900">
+              Super Admin Authority →
+            </h3>
+            <p className="mt-1 text-xs text-slate-700">
+              Add, edit &amp; remove logins, sections, and sessions.
+            </p>
+          </Link>
         </div>
       </div>
     </PortalShell>

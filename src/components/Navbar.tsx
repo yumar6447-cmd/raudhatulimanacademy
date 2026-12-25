@@ -8,6 +8,7 @@ interface NavbarProps {
   dict: Dictionary;
   schoolName: string;
   logoUrl?: string | null;
+  dashboardHref?: string | null;
 }
 
 const PUBLIC_LINKS = [
@@ -25,7 +26,13 @@ const PUBLIC_LINKS = [
   { href: "/faq", label: "FAQ" },
 ];
 
-export function Navbar({ locale, dict, schoolName, logoUrl }: NavbarProps) {
+export function Navbar({
+  locale,
+  dict,
+  schoolName,
+  logoUrl,
+  dashboardHref,
+}: NavbarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-brand-blue-100 bg-white/95 backdrop-blur">
       <div className="mx-auto max-w-6xl px-4 py-3">
@@ -41,6 +48,14 @@ export function Navbar({ locale, dict, schoolName, logoUrl }: NavbarProps) {
           </Link>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold sm:text-sm">
+            {dashboardHref && (
+              <Link
+                href={dashboardHref}
+                className="rounded-lg bg-brand-blue-600 px-3 py-1.5 text-white hover:bg-brand-blue-700"
+              >
+                Dashboard
+              </Link>
+            )}
             <Link
               href="/login/student"
               className="rounded-lg px-2.5 py-1.5 text-brand-blue-800 hover:bg-brand-blue-50"

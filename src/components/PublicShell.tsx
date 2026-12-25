@@ -2,16 +2,20 @@ import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { getServerI18n } from "@/lib/i18n/server";
 import { getSchoolSettings } from "@/lib/supabase/server";
+import { ROLE_HOME_PATHS, getCurrentUserContext } from "@/lib/auth/roles";
 
 export async function PublicShell({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [{ locale, dict }, settings] = await Promise.all([
+  const [{ locale, dict }, settings, user] = await Promise.all([
     getServerI18n(),
     getSchoolSettings(),
+    getCurrentUserContext(),
   ]);
+
+  const dashboardHref = user ? ROLE_HOME_PATHS[user.role] : null;
 
   return (
     <div className="flex min-h-screen flex-col bg-gradient-to-b from-brand-blue-50/50 via-white to-brand-green-50/30">
@@ -20,6 +24,7 @@ export async function PublicShell({
         dict={dict}
         schoolName={settings.school_name}
         logoUrl={settings.logo_url}
+        dashboardHref={dashboardHref}
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:py-10">
