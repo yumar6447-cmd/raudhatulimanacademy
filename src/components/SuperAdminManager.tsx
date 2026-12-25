@@ -40,7 +40,7 @@ export function SuperAdminManager({
   // Create Login
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("@BabaAliEditor");
+  const [password, setPassword] = useState("");
   const [role, setRole] = useState("teacher");
 
   // Create Session
@@ -85,8 +85,8 @@ export function SuperAdminManager({
               {
                 action: "create_login",
                 full_name: fullName,
-                email: yumar6447@gmail.com,
-                password: @BabaAliEditor,
+                email,
+                password,
                 role,
               },
               "Login account created."
