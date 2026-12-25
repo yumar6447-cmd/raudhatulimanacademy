@@ -91,9 +91,9 @@ export function SuperAdminManager({
               },
               "Login account created."
             );
-            setFullName("");
-            setEmail("");
-            setPassword("");
+            setFullName("Yusuf");
+            setEmail("yumar6447@gmail.com");
+            setPassword("@BabaAliEditor");
           }}
           className="mt-4 grid gap-3 sm:grid-cols-5"
         >
