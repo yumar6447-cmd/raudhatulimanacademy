@@ -39,8 +39,8 @@ export function SuperAdminManager({
 
   // Create Login
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("yumar6447@gmail.com");
+  const [password, setPassword] = useState("@BabaAliEditor");
   const [role, setRole] = useState("teacher");
 
   // Create Session
@@ -91,9 +91,9 @@ export function SuperAdminManager({
               },
               "Login account created."
             );
-            setFullName("");
-            setEmail("");
-            setPassword("");
+            setFullName("Yusuf");
+            setEmail("yumar6447@gmail.com");
+            setPassword("@BabaAliEditor");
           }}
           className="mt-4 grid gap-3 sm:grid-cols-5"
         >
