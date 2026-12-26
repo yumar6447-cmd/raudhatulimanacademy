@@ -39,8 +39,8 @@ export function SuperAdminManager({
 
   // Create Login
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("yumar6447@gmail.com");
-  const [password, setPassword] = useState("@BabaAliEditor");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [role, setRole] = useState("teacher");
 
   // Create Session
