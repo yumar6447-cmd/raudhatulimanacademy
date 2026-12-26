@@ -1,0 +1,1561 @@
+﻿-- === 0001_phase1_core.sql ===
+-- ============================================================================
+-- Raudhatul Iman Academy â€” Phase 1 Core Schema, Triggers & Row-Level Security
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- 1. Enums
+CREATE TYPE public.user_role AS ENUM (
+  'admin',
+  'bursar',
+  'teacher',
+  'staff',
+  'facilitator',
+  'parent',
+  'student'
+);
+
+CREATE TYPE public.account_status AS ENUM ('active', 'suspended', 'archived');
+CREATE TYPE public.language_code AS ENUM ('en', 'ha', 'ar');
+CREATE TYPE public.term_name AS ENUM ('First', 'Second', 'Third');
+CREATE TYPE public.section_slug AS ENUM ('western', 'islamiyya', 'tahfiz');
+CREATE TYPE public.enrollment_status AS ENUM (
+  'active',
+  'promoted',
+  'transferred',
+  'withdrawn',
+  'graduated'
+);
+
+-- 2. Profiles (linked 1:1 to auth.users; passwords are NEVER stored or readable here)
+CREATE TABLE public.profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  full_name text NOT NULL,
+  email text NOT NULL,
+  phone text,
+  role public.user_role NOT NULL DEFAULT 'student',
+  staff_duties jsonb NOT NULL DEFAULT '[]'::jsonb,
+  preferred_lang public.language_code NOT NULL DEFAULT 'en',
+  status public.account_status NOT NULL DEFAULT 'active',
+  mfa_enforced boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  archived_at timestamptz
+);
+
+-- Automatically enforce MFA flag for admin & bursar
+CREATE OR REPLACE FUNCTION public.enforce_role_mfa()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.role IN ('admin', 'bursar') THEN
+    NEW.mfa_enforced := true;
+  END IF;
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_profiles_enforce_mfa
+  BEFORE INSERT OR UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_role_mfa();
+
+-- 3. School Settings (Admin-editable branding, logo_url, placeholders, switches)
+CREATE TABLE public.school_settings (
+  id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  school_name text NOT NULL DEFAULT 'Raudhatul Iman Academy',
+  logo_url text,
+  address text NOT NULL DEFAULT '[PLACEHOLDER: School Street Address, City, State]',
+  phone text NOT NULL DEFAULT '[PLACEHOLDER: +234 000 000 0000]',
+  whatsapp text NOT NULL DEFAULT '[PLACEHOLDER: +234 000 000 0000]',
+  email text NOT NULL DEFAULT '[PLACEHOLDER: info@raudhatulimanacademy.edu.ng]',
+  admission_prefix text NOT NULL DEFAULT 'RIA',
+  restrict_unpaid_results boolean NOT NULL DEFAULT false,
+  updated_by uuid REFERENCES public.profiles(id),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.school_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- 4. Admin-Editable Translations
+CREATE TABLE public.translations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  lang public.language_code NOT NULL,
+  key text NOT NULL,
+  value text NOT NULL,
+  needs_human_review boolean NOT NULL DEFAULT false,
+  updated_by uuid REFERENCES public.profiles(id),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (lang, key)
+);
+
+-- 5. Immutable Audit Logs (append-only)
+CREATE TABLE public.audit_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_id uuid REFERENCES public.profiles(id),
+  action text NOT NULL,
+  table_name text NOT NULL,
+  record_id text,
+  old_data jsonb,
+  new_data jsonb,
+  ip_address text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE OR REPLACE FUNCTION public.prevent_audit_modification()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'audit_logs is immutable and cannot be modified or deleted';
+END;
+$$;
+
+CREATE TRIGGER trg_audit_logs_immutable
+  BEFORE UPDATE OR DELETE ON public.audit_logs
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_audit_modification();
+
+-- 6. Academic Structure
+CREATE TABLE public.academic_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL UNIQUE,
+  is_current boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.terms (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE RESTRICT,
+  name public.term_name NOT NULL,
+  start_date date,
+  end_date date,
+  subject_reg_deadline date,
+  is_current boolean NOT NULL DEFAULT false,
+  UNIQUE (session_id, name)
+);
+
+CREATE TABLE public.sections (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug public.section_slug NOT NULL UNIQUE,
+  name text NOT NULL,
+  description text,
+  is_active boolean NOT NULL DEFAULT true
+);
+
+INSERT INTO public.sections (slug, name, description) VALUES
+  ('western', 'Western Education', 'Structured primary and secondary academic curriculum.'),
+  ('islamiyya', 'Islamiyya Section', 'Foundational Islamic studies, Fiqh, Hadith, Seerah, and Arabic.'),
+  ('tahfiz', 'Tahfiz Section', 'Guided Qur''an memorisation, revision, and Tajweed mastery.')
+ON CONFLICT (slug) DO NOTHING;
+
+CREATE TABLE public.classes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  section_id uuid NOT NULL REFERENCES public.sections(id) ON DELETE RESTRICT,
+  name text NOT NULL,
+  level_order integer NOT NULL DEFAULT 1,
+  capacity integer,
+  is_active boolean NOT NULL DEFAULT true,
+  UNIQUE (section_id, name)
+);
+
+CREATE TABLE public.subjects (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  section_id uuid NOT NULL REFERENCES public.sections(id) ON DELETE RESTRICT,
+  class_id uuid REFERENCES public.classes(id) ON DELETE SET NULL,
+  name text NOT NULL,
+  code text,
+  is_compulsory boolean NOT NULL DEFAULT true,
+  is_active boolean NOT NULL DEFAULT true
+);
+
+-- 7. Parents, Students & Admission Number Generator (RIA/YYYY/0001)
+CREATE SEQUENCE IF NOT EXISTS public.student_admission_seq START 1;
+
+CREATE TABLE public.parents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  profile_id uuid NOT NULL UNIQUE REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  father_name text,
+  mother_name text,
+  guardian_name text,
+  phones jsonb NOT NULL DEFAULT '[]'::jsonb,
+  email text,
+  occupation text,
+  address text,
+  relationship text,
+  photo_consent boolean NOT NULL DEFAULT false,
+  data_consent boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.students (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  profile_id uuid NOT NULL UNIQUE REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  admission_number text NOT NULL UNIQUE,
+  full_name text NOT NULL,
+  gender text NOT NULL CHECK (gender IN ('male', 'female')),
+  dob date,
+  photo_url text,
+  address text,
+  state text,
+  lga text,
+  nationality text DEFAULT 'Nigerian',
+  previous_school text,
+  health_notes text,
+  emergency_contact jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status public.enrollment_status NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  archived_at timestamptz
+);
+
+CREATE OR REPLACE FUNCTION public.generate_admission_number()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  seq_num bigint;
+  year_str text;
+BEGIN
+  IF NEW.admission_number IS NULL OR NEW.admission_number = '' THEN
+    seq_num := nextval('public.student_admission_seq');
+    year_str := to_char(CURRENT_DATE, 'YYYY');
+    NEW.admission_number := 'RIA/' || year_str || '/' || lpad(seq_num::text, 4, '0');
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_students_admission_number
+  BEFORE INSERT ON public.students
+  FOR EACH ROW EXECUTE FUNCTION public.generate_admission_number();
+
+CREATE TABLE public.student_parents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  parent_id uuid NOT NULL REFERENCES public.parents(id) ON DELETE CASCADE,
+  is_primary boolean NOT NULL DEFAULT true,
+  UNIQUE (student_id, parent_id)
+);
+
+CREATE TABLE public.student_enrollments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE RESTRICT,
+  term_id uuid NOT NULL REFERENCES public.terms(id) ON DELETE RESTRICT,
+  section_id uuid NOT NULL REFERENCES public.sections(id) ON DELETE RESTRICT,
+  class_id uuid NOT NULL REFERENCES public.classes(id) ON DELETE RESTRICT,
+  status public.enrollment_status NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (student_id, session_id, term_id, section_id)
+);
+
+CREATE TABLE public.teacher_assignments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  teacher_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  section_id uuid NOT NULL REFERENCES public.sections(id) ON DELETE RESTRICT,
+  class_id uuid NOT NULL REFERENCES public.classes(id) ON DELETE RESTRICT,
+  subject_id uuid REFERENCES public.subjects(id) ON DELETE SET NULL,
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE RESTRICT,
+  term_id uuid NOT NULL REFERENCES public.terms(id) ON DELETE RESTRICT
+);
+
+-- 8. Entrepreneurship Starting Courses (Shop Maker â‚¦5,000 and Tailor â‚¦5,000 only)
+CREATE TABLE public.entrepreneurship_courses (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL UNIQUE,
+  description text,
+  fee_kobo bigint NOT NULL CHECK (fee_kobo >= 0),
+  capacity integer,
+  schedule text,
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.entrepreneurship_courses (title, description, fee_kobo) VALUES
+  ('Shop Maker', 'Practical retail and shop-keeping entrepreneurship training.', 500000),
+  ('Tailor', 'Practical tailoring and garment-making entrepreneurship training.', 500000)
+ON CONFLICT (title) DO NOTHING;
+
+-- ============================================================================
+-- Row-Level Security (RLS) Helpers & Policies
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.current_user_role()
+RETURNS public.user_role
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT role FROM public.profiles WHERE id = auth.uid() AND status = 'active' LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.current_user_role() = 'admin';
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_bursar()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.current_user_role() = 'bursar';
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_parent_of(p_student_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.student_parents sp
+    JOIN public.parents p ON p.id = sp.parent_id
+    WHERE sp.student_id = p_student_id
+      AND p.profile_id = auth.uid()
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_teacher_of_student(p_student_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.student_enrollments se
+    JOIN public.teacher_assignments ta
+      ON ta.section_id = se.section_id
+     AND ta.class_id = se.class_id
+     AND ta.session_id = se.session_id
+     AND ta.term_id = se.term_id
+    WHERE se.student_id = p_student_id
+      AND ta.teacher_id = auth.uid()
+  );
+$$;
+
+-- Enable RLS on every table
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.school_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.translations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.academic_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.terms ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.classes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.subjects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.parents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_parents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_enrollments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.teacher_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.entrepreneurship_courses ENABLE ROW LEVEL SECURITY;
+
+-- Profiles policies
+CREATE POLICY "profiles_self_read" ON public.profiles
+  FOR SELECT USING (id = auth.uid() OR public.is_admin());
+CREATE POLICY "profiles_admin_all" ON public.profiles
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- School settings & translations (public read for branding/i18n, Admin write)
+CREATE POLICY "school_settings_public_read" ON public.school_settings
+  FOR SELECT USING (true);
+CREATE POLICY "school_settings_admin_write" ON public.school_settings
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "translations_public_read" ON public.translations
+  FOR SELECT USING (true);
+CREATE POLICY "translations_admin_write" ON public.translations
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Audit logs (Admin read-only; inserts via service role / triggers)
+CREATE POLICY "audit_logs_admin_read" ON public.audit_logs
+  FOR SELECT USING (public.is_admin());
+
+-- Academic structure (authenticated read; public read on sections/courses; Admin write)
+CREATE POLICY "sessions_read" ON public.academic_sessions FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "sessions_admin" ON public.academic_sessions FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "terms_read" ON public.terms FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "terms_admin" ON public.terms FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "sections_public_read" ON public.sections FOR SELECT USING (true);
+CREATE POLICY "sections_admin" ON public.sections FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "classes_read" ON public.classes FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "classes_admin" ON public.classes FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "subjects_read" ON public.subjects FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "subjects_admin" ON public.subjects FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Parents & Students (strict family/role isolation)
+CREATE POLICY "parents_read" ON public.parents
+  FOR SELECT USING (profile_id = auth.uid() OR public.is_admin() OR public.is_bursar());
+CREATE POLICY "parents_admin" ON public.parents
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "students_read" ON public.students
+  FOR SELECT USING (
+    profile_id = auth.uid()
+    OR public.is_admin()
+    OR public.is_bursar()
+    OR public.is_parent_of(id)
+    OR public.is_teacher_of_student(id)
+  );
+CREATE POLICY "students_admin" ON public.students
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "student_parents_read" ON public.student_parents
+  FOR SELECT USING (
+    public.is_admin()
+    OR public.is_parent_of(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+CREATE POLICY "student_parents_admin" ON public.student_parents
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "enrollments_read" ON public.student_enrollments
+  FOR SELECT USING (
+    public.is_admin()
+    OR public.is_bursar()
+    OR public.is_parent_of(student_id)
+    OR public.is_teacher_of_student(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+CREATE POLICY "enrollments_admin" ON public.student_enrollments
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "teacher_assignments_read" ON public.teacher_assignments
+  FOR SELECT USING (teacher_id = auth.uid() OR public.is_admin());
+CREATE POLICY "teacher_assignments_admin" ON public.teacher_assignments
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "courses_public_read" ON public.entrepreneurship_courses
+  FOR SELECT USING (true);
+CREATE POLICY "courses_admin" ON public.entrepreneurship_courses
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Storage bucket for school branding/logo
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('school-assets', 'school-assets', true)
+ON CONFLICT (id) DO NOTHING;
+
+CREATE POLICY "school_assets_public_read" ON storage.objects
+  FOR SELECT USING (bucket_id = 'school-assets');
+
+CREATE POLICY "school_assets_admin_insert" ON storage.objects
+  FOR INSERT WITH CHECK (bucket_id = 'school-assets' AND public.is_admin());
+
+CREATE POLICY "school_assets_admin_update" ON storage.objects
+  FOR UPDATE USING (bucket_id = 'school-assets' AND public.is_admin());
+
+CREATE POLICY "school_assets_admin_delete" ON storage.objects
+  FOR DELETE USING (bucket_id = 'school-assets' AND public.is_admin());
+
+
+-- === 0002_phase2_cms.sql ===
+-- ============================================================================
+-- Raudhatul Iman Academy â€” Phase 2 Public Website & CMS Schema
+-- ============================================================================
+
+CREATE TABLE public.cms_banners (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  subtitle text,
+  cta_label text,
+  cta_href text,
+  image_url text,
+  sort_order integer NOT NULL DEFAULT 1,
+  is_published boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.cms_pages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug text NOT NULL UNIQUE,
+  title text NOT NULL,
+  body text NOT NULL,
+  is_published boolean NOT NULL DEFAULT true,
+  updated_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.cms_menus (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  label text NOT NULL,
+  href text NOT NULL,
+  location text NOT NULL DEFAULT 'header' CHECK (location IN ('header', 'footer')),
+  sort_order integer NOT NULL DEFAULT 1,
+  is_published boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE public.cms_news (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug text NOT NULL UNIQUE,
+  title text NOT NULL,
+  summary text,
+  body text NOT NULL,
+  cover_url text,
+  is_published boolean NOT NULL DEFAULT false,
+  published_at timestamptz,
+  author_id uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.cms_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  description text,
+  event_date date NOT NULL,
+  location text,
+  is_published boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.cms_media (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  media_type text NOT NULL CHECK (media_type IN ('photo', 'video')),
+  url text NOT NULL,
+  contains_pupil boolean NOT NULL DEFAULT false,
+  student_id uuid REFERENCES public.students(id) ON DELETE SET NULL,
+  has_parent_consent boolean NOT NULL DEFAULT false,
+  is_published boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.cms_faqs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  question text NOT NULL,
+  answer text NOT NULL,
+  sort_order integer NOT NULL DEFAULT 1,
+  is_published boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE public.contact_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  email text NOT NULL,
+  phone text,
+  subject text NOT NULL,
+  message text NOT NULL,
+  is_read boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Enable RLS
+ALTER TABLE public.cms_banners ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cms_pages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cms_menus ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cms_news ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cms_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cms_media ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cms_faqs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
+
+-- Public Read Policies (only published items; media enforces parental consent)
+CREATE POLICY "banners_public_read" ON public.cms_banners
+  FOR SELECT USING (is_published = true OR public.is_admin());
+CREATE POLICY "banners_admin_write" ON public.cms_banners
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "pages_public_read" ON public.cms_pages
+  FOR SELECT USING (is_published = true OR public.is_admin());
+CREATE POLICY "pages_admin_write" ON public.cms_pages
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "menus_public_read" ON public.cms_menus
+  FOR SELECT USING (is_published = true OR public.is_admin());
+CREATE POLICY "menus_admin_write" ON public.cms_menus
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "news_public_read" ON public.cms_news
+  FOR SELECT USING (is_published = true OR public.is_admin());
+CREATE POLICY "news_admin_write" ON public.cms_news
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "events_public_read" ON public.cms_events
+  FOR SELECT USING (is_published = true OR public.is_admin());
+CREATE POLICY "events_admin_write" ON public.cms_events
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "media_public_read" ON public.cms_media
+  FOR SELECT USING (
+    public.is_admin()
+    OR (
+      is_published = true
+      AND (contains_pupil = false OR has_parent_consent = true)
+    )
+  );
+CREATE POLICY "media_admin_write" ON public.cms_media
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "faqs_public_read" ON public.cms_faqs
+  FOR SELECT USING (is_published = true OR public.is_admin());
+CREATE POLICY "faqs_admin_write" ON public.cms_faqs
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "contact_public_insert" ON public.contact_messages
+  FOR INSERT WITH CHECK (true);
+CREATE POLICY "contact_admin_read_update" ON public.contact_messages
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Seed default About & FAQ placeholders so pages work out of the box
+INSERT INTO public.cms_pages (slug, title, body, is_published) VALUES
+  ('about', 'About Raudhatul Iman Academy',
+   '## Our History\n[PLACEHOLDER: Add the history of Raudhatul Iman Academy here via Admin Control Centre.]\n\n## Vision\n[PLACEHOLDER: Add the school vision statement.]\n\n## Mission\n[PLACEHOLDER: Add the school mission statement.]',
+   true)
+ON CONFLICT (slug) DO NOTHING;
+
+INSERT INTO public.cms_faqs (question, answer, sort_order, is_published) VALUES
+  ('Can a student join more than one section?',
+   'Yes. A student can join Western Education, Islamiyya, Tahfiz, or any combination under one profile and one combined fee account.',
+   1, true),
+  ('Which entrepreneurship courses are available?',
+   'Starting courses are Shop Maker (â‚¦5,000) and Tailor (â‚¦5,000), with additional courses managed by the school Admin.',
+   2, true)
+ON CONFLICT DO NOTHING;
+
+
+-- === 0003_phase3_registration.sql ===
+-- ============================================================================
+-- Raudhatul Iman Academy â€” Phase 3 Registration, Applications & Lifecycle
+-- ============================================================================
+
+CREATE TYPE public.application_status AS ENUM ('pending', 'approved', 'rejected');
+
+CREATE TABLE public.registration_form_fields (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  field_key text NOT NULL UNIQUE,
+  label text NOT NULL,
+  field_type text NOT NULL CHECK (field_type IN ('text', 'textarea', 'select', 'date', 'checkbox')),
+  options jsonb NOT NULL DEFAULT '[]'::jsonb,
+  is_required boolean NOT NULL DEFAULT false,
+  is_active boolean NOT NULL DEFAULT true,
+  sort_order integer NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.admission_applications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  applicant_data jsonb NOT NULL,
+  parent_data jsonb NOT NULL,
+  requested_sections jsonb NOT NULL,
+  custom_fields jsonb NOT NULL DEFAULT '{}'::jsonb,
+  is_returning_student boolean NOT NULL DEFAULT false,
+  existing_admission_number text,
+  status public.application_status NOT NULL DEFAULT 'pending',
+  reviewed_by uuid REFERENCES public.profiles(id),
+  reviewed_at timestamptz,
+  rejection_reason text,
+  created_student_id uuid REFERENCES public.students(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.student_lifecycle_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  action text NOT NULL CHECK (action IN ('promoted', 'transferred', 'withdrawn', 'graduated', 'returning_registered')),
+  from_class_id uuid REFERENCES public.classes(id),
+  to_class_id uuid REFERENCES public.classes(id),
+  session_id uuid REFERENCES public.academic_sessions(id),
+  term_id uuid REFERENCES public.terms(id),
+  notes text,
+  actor_id uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.registration_form_fields ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admission_applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_lifecycle_logs ENABLE ROW LEVEL SECURITY;
+
+-- Custom form fields: public read active fields, Admin full write
+CREATE POLICY "reg_fields_public_read" ON public.registration_form_fields
+  FOR SELECT USING (is_active = true OR public.is_admin());
+CREATE POLICY "reg_fields_admin_write" ON public.registration_form_fields
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Admission applications: public insert (pending only), Admin read/update
+CREATE POLICY "applications_public_insert" ON public.admission_applications
+  FOR INSERT WITH CHECK (status = 'pending');
+CREATE POLICY "applications_admin_all" ON public.admission_applications
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Lifecycle logs: Admin full, Parent/Student read own
+CREATE POLICY "lifecycle_read" ON public.student_lifecycle_logs
+  FOR SELECT USING (
+    public.is_admin()
+    OR public.is_parent_of(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+CREATE POLICY "lifecycle_admin_write" ON public.student_lifecycle_logs
+  FOR INSERT WITH CHECK (public.is_admin());
+
+
+-- === 0004_phase4_academics_attendance.sql ===
+-- ============================================================================
+-- Raudhatul Iman Academy â€” Phase 4 Academics, Subject Reg, Attendance & Activities
+-- ============================================================================
+
+CREATE TYPE public.attendance_status AS ENUM ('present', 'absent', 'late', 'excused');
+CREATE TYPE public.leave_status AS ENUM ('pending', 'approved', 'rejected');
+
+CREATE TABLE public.student_subject_registrations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  subject_id uuid NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE RESTRICT,
+  term_id uuid NOT NULL REFERENCES public.terms(id) ON DELETE RESTRICT,
+  status public.application_status NOT NULL DEFAULT 'pending',
+  approved_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (student_id, subject_id, session_id, term_id)
+);
+
+CREATE TABLE public.student_attendance (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  section_id uuid NOT NULL REFERENCES public.sections(id) ON DELETE RESTRICT,
+  class_id uuid NOT NULL REFERENCES public.classes(id) ON DELETE RESTRICT,
+  attendance_date date NOT NULL DEFAULT CURRENT_DATE,
+  status public.attendance_status NOT NULL,
+  remarks text,
+  marked_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (student_id, section_id, attendance_date)
+);
+
+CREATE TABLE public.staff_attendance (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  staff_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  attendance_date date NOT NULL DEFAULT CURRENT_DATE,
+  status public.attendance_status NOT NULL,
+  remarks text,
+  marked_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (staff_id, attendance_date)
+);
+
+CREATE TABLE public.class_activities (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  section_id uuid NOT NULL REFERENCES public.sections(id) ON DELETE RESTRICT,
+  class_id uuid NOT NULL REFERENCES public.classes(id) ON DELETE RESTRICT,
+  subject_id uuid REFERENCES public.subjects(id) ON DELETE SET NULL,
+  teacher_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  activity_type text NOT NULL CHECK (activity_type IN ('lesson', 'activity', 'homework', 'behaviour')),
+  title text NOT NULL,
+  description text NOT NULL,
+  due_date date,
+  target_student_id uuid REFERENCES public.students(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.timetables (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  section_id uuid NOT NULL REFERENCES public.sections(id) ON DELETE RESTRICT,
+  class_id uuid NOT NULL REFERENCES public.classes(id) ON DELETE RESTRICT,
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE RESTRICT,
+  term_id uuid NOT NULL REFERENCES public.terms(id) ON DELETE RESTRICT,
+  day_of_week text NOT NULL CHECK (day_of_week IN ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')),
+  start_time text NOT NULL,
+  end_time text NOT NULL,
+  subject_id uuid NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  teacher_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL
+);
+
+CREATE TABLE public.leave_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  staff_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  start_date date NOT NULL,
+  end_date date NOT NULL,
+  reason text NOT NULL,
+  status public.leave_status NOT NULL DEFAULT 'pending',
+  reviewed_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.announcements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  body text NOT NULL,
+  target_role text NOT NULL DEFAULT 'all',
+  created_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.student_subject_registrations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_attendance ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff_attendance ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.class_activities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.timetables ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.leave_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.announcements ENABLE ROW LEVEL SECURITY;
+
+-- Subject registrations: Admin full, Student/Parent insert & read own, Teacher read assigned
+CREATE POLICY "subj_reg_read" ON public.student_subject_registrations
+  FOR SELECT USING (
+    public.is_admin()
+    OR public.is_parent_of(student_id)
+    OR public.is_teacher_of_student(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+CREATE POLICY "subj_reg_insert" ON public.student_subject_registrations
+  FOR INSERT WITH CHECK (
+    public.is_admin()
+    OR public.is_parent_of(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+CREATE POLICY "subj_reg_admin" ON public.student_subject_registrations
+  FOR UPDATE USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Student attendance: Admin full, Teacher assigned class only, Parent/Student read own
+CREATE POLICY "stud_att_read" ON public.student_attendance
+  FOR SELECT USING (
+    public.is_admin()
+    OR public.is_parent_of(student_id)
+    OR public.is_teacher_of_student(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+CREATE POLICY "stud_att_write" ON public.student_attendance
+  FOR ALL USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.teacher_assignments ta
+      WHERE ta.teacher_id = auth.uid()
+        AND ta.section_id = student_attendance.section_id
+        AND ta.class_id = student_attendance.class_id
+    )
+  ) WITH CHECK (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.teacher_assignments ta
+      WHERE ta.teacher_id = auth.uid()
+        AND ta.section_id = student_attendance.section_id
+        AND ta.class_id = student_attendance.class_id
+    )
+  );
+
+-- Staff attendance: Admin full, Staff read own
+CREATE POLICY "staff_att_read" ON public.staff_attendance
+  FOR SELECT USING (staff_id = auth.uid() OR public.is_admin());
+CREATE POLICY "staff_att_admin" ON public.staff_attendance
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Class activities: Admin/Teacher assigned class write, Student/Parent read own class/student
+CREATE POLICY "activities_read" ON public.class_activities
+  FOR SELECT USING (
+    public.is_admin()
+    OR teacher_id = auth.uid()
+    OR (target_student_id IS NOT NULL AND (public.is_parent_of(target_student_id) OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = target_student_id AND s.profile_id = auth.uid())))
+    OR (target_student_id IS NULL AND EXISTS (
+      SELECT 1 FROM public.student_enrollments se
+      WHERE se.section_id = class_activities.section_id
+        AND se.class_id = class_activities.class_id
+        AND (public.is_parent_of(se.student_id) OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = se.student_id AND s.profile_id = auth.uid()))
+    ))
+  );
+CREATE POLICY "activities_write" ON public.class_activities
+  FOR ALL USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.teacher_assignments ta
+      WHERE ta.teacher_id = auth.uid()
+        AND ta.section_id = class_activities.section_id
+        AND ta.class_id = class_activities.class_id
+    )
+  ) WITH CHECK (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.teacher_assignments ta
+      WHERE ta.teacher_id = auth.uid()
+        AND ta.section_id = class_activities.section_id
+        AND ta.class_id = class_activities.class_id
+    )
+  );
+
+-- Timetables & Announcements
+CREATE POLICY "timetables_read" ON public.timetables FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "timetables_admin" ON public.timetables FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "announcements_read" ON public.announcements FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "announcements_admin" ON public.announcements FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Leave requests: Staff/Teacher insert & read own, Admin full
+CREATE POLICY "leave_read" ON public.leave_requests FOR SELECT USING (staff_id = auth.uid() OR public.is_admin());
+CREATE POLICY "leave_insert" ON public.leave_requests FOR INSERT WITH CHECK (staff_id = auth.uid());
+CREATE POLICY "leave_admin" ON public.leave_requests FOR UPDATE USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+
+-- === 0005_phase5_fees_payments.sql ===
+-- ============================================================================
+-- Raudhatul Iman Academy â€” Phase 5 Fees, Invoices, Payments, Receipts & Reversals
+-- ============================================================================
+
+CREATE TYPE public.fee_category AS ENUM (
+  'reg_1_section',
+  'reg_2_sections',
+  'reg_3_sections',
+  'returning_student',
+  'western',
+  'islamiyya',
+  'tahfiz',
+  'book',
+  'other'
+);
+
+CREATE TYPE public.invoice_status AS ENUM ('draft', 'issued', 'partial', 'paid', 'void');
+CREATE TYPE public.payment_method AS ENUM ('paystack', 'flutterwave', 'cash', 'bank_transfer', 'pos');
+CREATE TYPE public.payment_status AS ENUM ('pending', 'verified', 'failed', 'reversed');
+CREATE TYPE public.reversal_status AS ENUM ('pending', 'approved', 'rejected');
+
+CREATE TABLE public.fee_structures (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE RESTRICT,
+  term_id uuid NOT NULL REFERENCES public.terms(id) ON DELETE RESTRICT,
+  fee_type public.fee_category NOT NULL,
+  custom_name text,
+  section_id uuid REFERENCES public.sections(id) ON DELETE SET NULL,
+  class_id uuid REFERENCES public.classes(id) ON DELETE SET NULL,
+  amount_kobo bigint NOT NULL CHECK (amount_kobo >= 0),
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.student_discounts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE RESTRICT,
+  term_id uuid NOT NULL REFERENCES public.terms(id) ON DELETE RESTRICT,
+  discount_type text NOT NULL CHECK (discount_type IN ('scholarship', 'sibling', 'custom')),
+  amount_kobo bigint NOT NULL CHECK (amount_kobo >= 0),
+  reason text NOT NULL,
+  approved_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE SEQUENCE IF NOT EXISTS public.invoice_seq START 1;
+
+CREATE TABLE public.invoices (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  invoice_number text NOT NULL UNIQUE,
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE RESTRICT,
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE RESTRICT,
+  term_id uuid NOT NULL REFERENCES public.terms(id) ON DELETE RESTRICT,
+  subtotal_kobo bigint NOT NULL DEFAULT 0,
+  discount_kobo bigint NOT NULL DEFAULT 0,
+  arrears_kobo bigint NOT NULL DEFAULT 0,
+  total_kobo bigint NOT NULL DEFAULT 0,
+  paid_kobo bigint NOT NULL DEFAULT 0,
+  status public.invoice_status NOT NULL DEFAULT 'issued',
+  issued_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (student_id, session_id, term_id)
+);
+
+CREATE TABLE public.invoice_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  invoice_id uuid NOT NULL REFERENCES public.invoices(id) ON DELETE CASCADE,
+  fee_structure_id uuid REFERENCES public.fee_structures(id) ON DELETE SET NULL,
+  description text NOT NULL,
+  category text NOT NULL,
+  amount_kobo bigint NOT NULL CHECK (amount_kobo >= 0),
+  is_removed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.payments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  invoice_id uuid NOT NULL REFERENCES public.invoices(id) ON DELETE RESTRICT,
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE RESTRICT,
+  amount_kobo bigint NOT NULL CHECK (amount_kobo > 0),
+  method public.payment_method NOT NULL,
+  provider_reference text NOT NULL UNIQUE,
+  status public.payment_status NOT NULL DEFAULT 'pending',
+  received_by uuid REFERENCES public.profiles(id),
+  paid_at timestamptz NOT NULL DEFAULT now(),
+  raw_webhook jsonb
+);
+
+CREATE TABLE public.payment_reversals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  payment_id uuid NOT NULL REFERENCES public.payments(id) ON DELETE RESTRICT,
+  amount_kobo bigint NOT NULL CHECK (amount_kobo > 0),
+  reason text NOT NULL,
+  status public.reversal_status NOT NULL DEFAULT 'pending',
+  requested_by uuid NOT NULL REFERENCES public.profiles(id),
+  approved_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_at timestamptz
+);
+
+CREATE SEQUENCE IF NOT EXISTS public.receipt_seq START 1;
+
+CREATE TABLE public.receipts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  receipt_number text NOT NULL UNIQUE,
+  payment_id uuid NOT NULL UNIQUE REFERENCES public.payments(id) ON DELETE RESTRICT,
+  invoice_id uuid NOT NULL REFERENCES public.invoices(id) ON DELETE RESTRICT,
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE RESTRICT,
+  qr_verification_token text NOT NULL UNIQUE,
+  issued_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Prevent deletion of payments and receipts
+CREATE OR REPLACE FUNCTION public.prevent_financial_delete()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'Payments and receipts cannot be deleted; use payment_reversals instead';
+END;
+$$;
+
+CREATE TRIGGER trg_payments_no_delete
+  BEFORE DELETE ON public.payments
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_financial_delete();
+
+CREATE TRIGGER trg_receipts_no_delete
+  BEFORE DELETE ON public.receipts
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_financial_delete();
+
+-- Enable RLS
+ALTER TABLE public.fee_structures ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_discounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.invoices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.invoice_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payment_reversals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.receipts ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "fee_structures_read" ON public.fee_structures FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "fee_structures_admin" ON public.fee_structures FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "discounts_read" ON public.student_discounts
+  FOR SELECT USING (public.is_admin() OR public.is_bursar() OR public.is_parent_of(student_id));
+CREATE POLICY "discounts_admin" ON public.student_discounts
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "invoices_read" ON public.invoices
+  FOR SELECT USING (
+    public.is_admin()
+    OR public.is_bursar()
+    OR public.is_parent_of(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+CREATE POLICY "invoices_write" ON public.invoices
+  FOR ALL USING (public.is_admin() OR public.is_bursar()) WITH CHECK (public.is_admin() OR public.is_bursar());
+
+CREATE POLICY "invoice_items_read" ON public.invoice_items
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM public.invoices i
+      WHERE i.id = invoice_id
+        AND (public.is_admin() OR public.is_bursar() OR public.is_parent_of(i.student_id) OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = i.student_id AND s.profile_id = auth.uid()))
+    )
+  );
+CREATE POLICY "invoice_items_write" ON public.invoice_items
+  FOR ALL USING (public.is_admin() OR public.is_bursar()) WITH CHECK (public.is_admin() OR public.is_bursar());
+
+CREATE POLICY "payments_read" ON public.payments
+  FOR SELECT USING (
+    public.is_admin()
+    OR public.is_bursar()
+    OR public.is_parent_of(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+CREATE POLICY "payments_insert" ON public.payments
+  FOR INSERT WITH CHECK (public.is_admin() OR public.is_bursar());
+
+CREATE POLICY "reversals_read" ON public.payment_reversals
+  FOR SELECT USING (public.is_admin() OR public.is_bursar());
+CREATE POLICY "reversals_bursar_insert" ON public.payment_reversals
+  FOR INSERT WITH CHECK (public.is_admin() OR public.is_bursar());
+CREATE POLICY "reversals_admin_update" ON public.payment_reversals
+  FOR UPDATE USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "receipts_read" ON public.receipts
+  FOR SELECT USING (
+    public.is_admin()
+    OR public.is_bursar()
+    OR public.is_parent_of(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+CREATE POLICY "receipts_write" ON public.receipts
+  FOR INSERT WITH CHECK (public.is_admin() OR public.is_bursar());
+
+
+-- === 0006_phase6_results_tahfiz.sql ===
+-- ============================================================================
+-- Raudhatul Iman Academy â€” Phase 6 Results, Report Cards & Tahfiz Tracking
+-- ============================================================================
+
+CREATE TYPE public.result_status AS ENUM ('draft', 'submitted', 'approved', 'published');
+
+CREATE TABLE public.grading_configs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  section_id uuid NOT NULL REFERENCES public.sections(id) ON DELETE CASCADE,
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE CASCADE,
+  weights jsonb NOT NULL DEFAULT '{"ca1":20,"ca2":20,"exam":60}'::jsonb,
+  grade_scale jsonb NOT NULL DEFAULT '[
+    {"min":70,"grade":"A","remark":"Excellent"},
+    {"min":60,"grade":"B","remark":"Very Good"},
+    {"min":50,"grade":"C","remark":"Good"},
+    {"min":45,"grade":"D","remark":"Fair"},
+    {"min":40,"grade":"E","remark":"Pass"},
+    {"min":0,"grade":"F","remark":"Fail"}
+  ]'::jsonb,
+  show_positions boolean NOT NULL DEFAULT true,
+  report_header_ar text DEFAULT 'ØªÙ‚Ø±ÙŠØ± Ø§Ù„Ø¯Ø±Ø¬Ø§Øª Ø§Ù„Ø£ÙƒØ§Ø¯ÙŠÙ…ÙŠØ©',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (section_id, session_id)
+);
+
+CREATE TABLE public.results (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  section_id uuid NOT NULL REFERENCES public.sections(id) ON DELETE RESTRICT,
+  class_id uuid NOT NULL REFERENCES public.classes(id) ON DELETE RESTRICT,
+  subject_id uuid NOT NULL REFERENCES public.subjects(id) ON DELETE RESTRICT,
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE RESTRICT,
+  term_id uuid NOT NULL REFERENCES public.terms(id) ON DELETE RESTRICT,
+  scores jsonb NOT NULL DEFAULT '{"ca1":0,"ca2":0,"exam":0}'::jsonb,
+  total numeric(5,2) NOT NULL DEFAULT 0,
+  grade text NOT NULL DEFAULT 'F',
+  remark text,
+  status public.result_status NOT NULL DEFAULT 'draft',
+  entered_by uuid REFERENCES public.profiles(id),
+  approved_by uuid REFERENCES public.profiles(id),
+  published_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (student_id, subject_id, session_id, term_id)
+);
+
+-- Log every change to a published result
+CREATE OR REPLACE FUNCTION public.log_published_result_change()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF OLD.status = 'published' THEN
+    INSERT INTO public.audit_logs (
+      actor_id,
+      action,
+      table_name,
+      record_id,
+      old_data,
+      new_data
+    ) VALUES (
+      auth.uid(),
+      'published_result_modified',
+      'results',
+      OLD.id::text,
+      to_jsonb(OLD),
+      to_jsonb(NEW)
+    );
+  END IF;
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_results_published_audit
+  BEFORE UPDATE ON public.results
+  FOR EACH ROW EXECUTE FUNCTION public.log_published_result_change();
+
+CREATE TABLE public.tahfiz_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  teacher_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  log_date date NOT NULL DEFAULT CURRENT_DATE,
+  surah text NOT NULL,
+  ayah_from integer NOT NULL CHECK (ayah_from >= 1),
+  ayah_to integer NOT NULL CHECK (ayah_to >= ayah_from),
+  juz integer NOT NULL CHECK (juz BETWEEN 1 AND 30),
+  new_memorisation text,
+  revision text,
+  tajweed_score integer NOT NULL CHECK (tajweed_score BETWEEN 0 AND 100),
+  remarks text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.grading_configs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.results ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tahfiz_logs ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "grading_configs_read" ON public.grading_configs
+  FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "grading_configs_admin" ON public.grading_configs
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Results: Admin full; Teacher assigned class draft/submit; Parent/Student published only
+CREATE POLICY "results_read" ON public.results
+  FOR SELECT USING (
+    public.is_admin()
+    OR (
+      EXISTS (
+        SELECT 1 FROM public.teacher_assignments ta
+        WHERE ta.teacher_id = auth.uid()
+          AND ta.section_id = results.section_id
+          AND ta.class_id = results.class_id
+      )
+    )
+    OR (
+      status = 'published'
+      AND (
+        public.is_parent_of(student_id)
+        OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+      )
+    )
+  );
+
+CREATE POLICY "results_teacher_write" ON public.results
+  FOR ALL USING (
+    public.is_admin()
+    OR (
+      status IN ('draft', 'submitted')
+      AND EXISTS (
+        SELECT 1 FROM public.teacher_assignments ta
+        WHERE ta.teacher_id = auth.uid()
+          AND ta.section_id = results.section_id
+          AND ta.class_id = results.class_id
+      )
+    )
+  ) WITH CHECK (
+    public.is_admin()
+    OR (
+      status IN ('draft', 'submitted')
+      AND EXISTS (
+        SELECT 1 FROM public.teacher_assignments ta
+        WHERE ta.teacher_id = auth.uid()
+          AND ta.section_id = results.section_id
+          AND ta.class_id = results.class_id
+      )
+    )
+  );
+
+-- Tahfiz logs: Admin & assigned teacher write, Parent/Student read own
+CREATE POLICY "tahfiz_read" ON public.tahfiz_logs
+  FOR SELECT USING (
+    public.is_admin()
+    OR teacher_id = auth.uid()
+    OR public.is_teacher_of_student(student_id)
+    OR public.is_parent_of(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+
+CREATE POLICY "tahfiz_write" ON public.tahfiz_logs
+  FOR ALL USING (
+    public.is_admin() OR public.is_teacher_of_student(student_id)
+  ) WITH CHECK (
+    public.is_admin() OR public.is_teacher_of_student(student_id)
+  );
+
+
+-- === 0007_phase7_entrepreneurship.sql ===
+-- ============================================================================
+-- Raudhatul Iman Academy â€” Phase 7 Entrepreneurship Courses, Progress & Certificates
+-- ============================================================================
+
+CREATE TYPE public.course_enrollment_status AS ENUM (
+  'enrolled',
+  'dropped_unpaid',
+  'refund_requested',
+  'dropped_refunded',
+  'completed'
+);
+
+CREATE TABLE public.course_facilitators (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  course_id uuid NOT NULL REFERENCES public.entrepreneurship_courses(id) ON DELETE CASCADE,
+  facilitator_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  UNIQUE (course_id, facilitator_id)
+);
+
+CREATE TABLE public.course_enrollments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  course_id uuid NOT NULL REFERENCES public.entrepreneurship_courses(id) ON DELETE RESTRICT,
+  student_id uuid NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  session_id uuid NOT NULL REFERENCES public.academic_sessions(id) ON DELETE RESTRICT,
+  term_id uuid NOT NULL REFERENCES public.terms(id) ON DELETE RESTRICT,
+  status public.course_enrollment_status NOT NULL DEFAULT 'enrolled',
+  invoice_item_id uuid REFERENCES public.invoice_items(id) ON DELETE SET NULL,
+  certificate_approved_by uuid REFERENCES public.profiles(id),
+  certificate_issued_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (course_id, student_id, session_id, term_id)
+);
+
+CREATE TABLE public.course_progress (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  enrollment_id uuid NOT NULL REFERENCES public.course_enrollments(id) ON DELETE CASCADE,
+  log_date date NOT NULL DEFAULT CURRENT_DATE,
+  attendance_status public.attendance_status NOT NULL DEFAULT 'present',
+  practical_activity text NOT NULL,
+  performance_score integer NOT NULL CHECK (performance_score BETWEEN 0 AND 100),
+  remarks text,
+  recorded_by uuid NOT NULL REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.course_facilitators ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.course_enrollments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.course_progress ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "cf_read" ON public.course_facilitators FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY "cf_admin" ON public.course_facilitators FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "ce_read" ON public.course_enrollments
+  FOR SELECT USING (
+    public.is_admin()
+    OR public.is_bursar()
+    OR public.is_parent_of(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+    OR EXISTS (SELECT 1 FROM public.course_facilitators cf WHERE cf.course_id = course_enrollments.course_id AND cf.facilitator_id = auth.uid())
+  );
+
+CREATE POLICY "ce_write" ON public.course_enrollments
+  FOR ALL USING (
+    public.is_admin()
+    OR public.is_parent_of(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  ) WITH CHECK (
+    public.is_admin()
+    OR public.is_parent_of(student_id)
+    OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+  );
+
+CREATE POLICY "cp_read" ON public.course_progress
+  FOR SELECT USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.course_enrollments ce
+      WHERE ce.id = course_progress.enrollment_id
+        AND (
+          public.is_parent_of(ce.student_id)
+          OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = ce.student_id AND s.profile_id = auth.uid())
+          OR EXISTS (SELECT 1 FROM public.course_facilitators cf WHERE cf.course_id = ce.course_id AND cf.facilitator_id = auth.uid())
+        )
+    )
+  );
+
+CREATE POLICY "cp_facilitator_write" ON public.course_progress
+  FOR ALL USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.course_enrollments ce
+      JOIN public.course_facilitators cf ON cf.course_id = ce.course_id
+      WHERE ce.id = course_progress.enrollment_id AND cf.facilitator_id = auth.uid()
+    )
+  ) WITH CHECK (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.course_enrollments ce
+      JOIN public.course_facilitators cf ON cf.course_id = ce.course_id
+      WHERE ce.id = course_progress.enrollment_id AND cf.facilitator_id = auth.uid()
+    )
+  );
+
+
+-- === 0008_phase8_chat_notifications_vacancies.sql ===
+-- ============================================================================
+-- Raudhatul Iman Academy â€” Phase 8 Chat, Notifications & Staff Vacancies
+-- ============================================================================
+
+CREATE TYPE public.vacancy_app_status AS ENUM (
+  'submitted',
+  'shortlisted',
+  'interview',
+  'hired',
+  'rejected'
+);
+
+-- 1. Child-Safe Chat (No student-to-student; no delete by participants)
+CREATE TABLE public.chat_threads (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  staff_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  parent_id uuid REFERENCES public.profiles(id) ON DELETE CASCADE,
+  student_id uuid REFERENCES public.students(id) ON DELETE CASCADE,
+  subject text NOT NULL DEFAULT 'General',
+  is_locked boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (parent_id IS NOT NULL OR student_id IS NOT NULL)
+);
+
+CREATE TABLE public.chat_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  thread_id uuid NOT NULL REFERENCES public.chat_threads(id) ON DELETE CASCADE,
+  sender_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  body text NOT NULL,
+  attachment_url text,
+  is_reported boolean NOT NULL DEFAULT false,
+  reported_by uuid REFERENCES public.profiles(id),
+  report_reason text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Prevent any participant (or anyone) from deleting chat history
+CREATE OR REPLACE FUNCTION public.prevent_chat_delete()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'Chat history cannot be erased for child safety and audit compliance';
+END;
+$$;
+
+CREATE TRIGGER trg_chat_messages_no_delete
+  BEFORE DELETE ON public.chat_messages
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_chat_delete();
+
+-- 2. In-App Notifications
+CREATE TABLE public.notifications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  category text NOT NULL CHECK (category IN ('fees', 'results', 'attendance', 'messages', 'news', 'general')),
+  title text NOT NULL,
+  body text NOT NULL,
+  channel text NOT NULL DEFAULT 'in_app' CHECK (channel IN ('in_app', 'email', 'sms', 'whatsapp')),
+  is_read boolean NOT NULL DEFAULT false,
+  link text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 3. Staff Vacancies & CV Applications
+CREATE TABLE public.staff_vacancies (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  department text NOT NULL,
+  description text NOT NULL,
+  requirements text,
+  deadline date,
+  is_open boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.vacancy_applications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  vacancy_id uuid NOT NULL REFERENCES public.staff_vacancies(id) ON DELETE CASCADE,
+  applicant_name text NOT NULL,
+  email text NOT NULL,
+  phone text NOT NULL,
+  cv_url text NOT NULL,
+  cover_note text,
+  status public.vacancy_app_status NOT NULL DEFAULT 'submitted',
+  reviewed_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Storage bucket for CVs and safe chat attachments (private)
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('private-docs', 'private-docs', false)
+ON CONFLICT (id) DO NOTHING;
+
+-- Enable RLS
+ALTER TABLE public.chat_threads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.chat_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff_vacancies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vacancy_applications ENABLE ROW LEVEL SECURITY;
+
+-- Chat threads: staff, parent, student's parent, student, or Admin
+CREATE POLICY "chat_threads_read" ON public.chat_threads
+  FOR SELECT USING (
+    public.is_admin()
+    OR staff_id = auth.uid()
+    OR parent_id = auth.uid()
+    OR (student_id IS NOT NULL AND (
+      public.is_parent_of(student_id)
+      OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid())
+    ))
+  );
+
+CREATE POLICY "chat_threads_insert" ON public.chat_threads
+  FOR INSERT WITH CHECK (
+    public.is_admin()
+    OR staff_id = auth.uid()
+    OR parent_id = auth.uid()
+    OR (student_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.students s WHERE s.id = student_id AND s.profile_id = auth.uid()))
+  );
+
+-- Chat messages: read/insert by thread participants + parents of student + Admin; report update allowed; NO delete
+CREATE POLICY "chat_messages_read" ON public.chat_messages
+  FOR SELECT USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.chat_threads ct
+      WHERE ct.id = chat_messages.thread_id
+        AND (
+          ct.staff_id = auth.uid()
+          OR ct.parent_id = auth.uid()
+          OR (ct.student_id IS NOT NULL AND (
+            public.is_parent_of(ct.student_id)
+            OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = ct.student_id AND s.profile_id = auth.uid())
+          ))
+        )
+    )
+  );
+
+CREATE POLICY "chat_messages_insert" ON public.chat_messages
+  FOR INSERT WITH CHECK (
+    sender_id = auth.uid()
+    AND EXISTS (
+      SELECT 1 FROM public.chat_threads ct
+      WHERE ct.id = chat_messages.thread_id
+        AND ct.is_locked = false
+        AND (
+          ct.staff_id = auth.uid()
+          OR ct.parent_id = auth.uid()
+          OR (ct.student_id IS NOT NULL AND (
+            public.is_parent_of(ct.student_id)
+            OR EXISTS (SELECT 1 FROM public.students s WHERE s.id = ct.student_id AND s.profile_id = auth.uid())
+          ))
+        )
+    )
+  );
+
+CREATE POLICY "chat_messages_report" ON public.chat_messages
+  FOR UPDATE USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.chat_threads ct
+      WHERE ct.id = chat_messages.thread_id
+        AND (ct.staff_id = auth.uid() OR ct.parent_id = auth.uid() OR (ct.student_id IS NOT NULL AND public.is_parent_of(ct.student_id)))
+    )
+  );
+
+-- Notifications: user reads/marks own read; Admin/server inserts
+CREATE POLICY "notifications_own" ON public.notifications
+  FOR SELECT USING (user_id = auth.uid() OR public.is_admin());
+CREATE POLICY "notifications_update_own" ON public.notifications
+  FOR UPDATE USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+
+-- Vacancies: public read open; Admin write; public insert application
+CREATE POLICY "vacancies_public_read" ON public.staff_vacancies
+  FOR SELECT USING (is_open = true OR public.is_admin());
+CREATE POLICY "vacancies_admin_write" ON public.staff_vacancies
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+CREATE POLICY "vacancy_apps_public_insert" ON public.vacancy_applications
+  FOR INSERT WITH CHECK (status = 'submitted');
+CREATE POLICY "vacancy_apps_admin" ON public.vacancy_applications
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+

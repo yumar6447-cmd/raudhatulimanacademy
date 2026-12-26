@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
@@ -72,30 +73,28 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const applicationId = crypto.randomUUID();
     const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("admission_applications")
-      .insert({
-        applicant_data: parsed.data.student,
-        parent_data: parsed.data.parent,
-        requested_sections: {
-          sections: parsed.data.sections,
-          classes: parsed.data.requested_classes ?? {},
-        },
-        custom_fields: parsed.data.custom_fields ?? {},
-        is_returning_student: parsed.data.is_returning_student ?? false,
-        existing_admission_number:
-          parsed.data.existing_admission_number?.trim() || null,
-        status: "pending",
-      })
-      .select("id")
-      .single();
+    const { error } = await supabase.from("admission_applications").insert({
+      id: applicationId,
+      applicant_data: parsed.data.student,
+      parent_data: parsed.data.parent,
+      requested_sections: {
+        sections: parsed.data.sections,
+        classes: parsed.data.requested_classes ?? {},
+      },
+      custom_fields: parsed.data.custom_fields ?? {},
+      is_returning_student: parsed.data.is_returning_student ?? false,
+      existing_admission_number:
+        parsed.data.existing_admission_number?.trim() || null,
+      status: "pending",
+    });
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ ok: true, reference: data.id });
+    return NextResponse.json({ ok: true, reference: applicationId });
   } catch (err) {
     return NextResponse.json(
       {
