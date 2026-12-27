@@ -24,9 +24,14 @@ export async function GET() {
 
   return NextResponse.json({
     configured: isSupabaseConfigured(),
+    vercelEnv: process.env.VERCEL_ENV ?? "local",
     urlHost: url.replace(/^https?:\/\//, "").split("/")[0] || "MISSING",
     hasAnonJwt: anon.startsWith("eyJ"),
+    anonLen: anon.length,
+    anonLast6: anon ? anon.slice(-6) : "",
     hasServiceJwt: service.startsWith("eyJ"),
+    serviceLen: service.length,
+    serviceLast6: service ? service.slice(-6) : "",
     supabaseAuthStatus: authStatus,
   });
 }
