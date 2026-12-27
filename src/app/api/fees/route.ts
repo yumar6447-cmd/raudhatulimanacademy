@@ -73,14 +73,96 @@ export async function POST(request: NextRequest) {
       wb.Sheets[wb.SheetNames[0]]
     );
 
+    const { data: existingClasses } = await supabase
+      .from("classes")
+      .select("id, name, section_id");
+    const classMap = new Map(
+      (existingClasses ?? []).map((c) => [c.name.trim().toLowerCase(), c])
+    );
+
+    const parseNaira = (val: unknown): number | null => {
+      const s = String(val ?? "").trim();
+      if (!s) return null;
+      if (s.toLowerCase() === "free") return 0;
+      const num = Number(s.replace(/[₦,\s]/g, ""));
+      return Number.isFinite(num) && num >= 0 ? num : null;
+    };
+
+    const inferFeeType = (desc: string): string => {
+      const d = desc.toLowerCase();
+      if (d.includes("islamiyah") && d.includes("reg")) return "islamiyya";
+      if (d.includes("tahfiz")) return "tahfiz";
+      if (d.includes("registration")) return "reg_1_section";
+      if (d.includes("book") || d.includes("exercise")) return "book";
+      if (d.includes("school fee")) return "western";
+      return "other";
+    };
+
     let imported = 0;
     const errors: Array<{ row: number; error: string }> = [];
+
+    // Detect Matrix Format (DESCRIPTION + Class columns like PRE-NUR SEC, NUR SEC, PRI SEC, JSS SEC, SSS SEC)
+    const firstKeys = rows[0] ? Object.keys(rows[0]) : [];
+    const descKey = firstKeys.find((k) =>
+      k.trim().toLowerCase().includes("description")
+    );
+
+    if (descKey) {
+      const classCols = firstKeys.filter(
+        (k) =>
+          k !== descKey &&
+          !k.trim().toLowerCase().startsWith("__empty") &&
+          k.trim().toLowerCase() !== "s/n"
+      );
+      const westernSecId = secMap.get("western") ?? null;
+
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const desc = String(r[descKey] ?? "").trim();
+        if (!desc || desc.toUpperCase() === "TOTAL") continue;
+
+        for (const col of classCols) {
+          const amount = parseNaira(r[col]);
+          if (amount === null) continue;
+
+          let cls = classMap.get(col.trim().toLowerCase());
+          if (!cls && westernSecId) {
+            const { data: createdCls } = await supabase
+              .from("classes")
+              .insert({
+                section_id: westernSecId,
+                name: col.trim(),
+                level_order: 1,
+              })
+              .select("id, name, section_id")
+              .single();
+            if (createdCls) {
+              cls = createdCls;
+              classMap.set(col.trim().toLowerCase(), createdCls);
+            }
+          }
+
+          const { error } = await supabase.from("fee_structures").insert({
+            session_id: session.id,
+            term_id: term.id,
+            fee_type: inferFeeType(desc),
+            custom_name: `${desc} (${col.trim()})`,
+            section_id: cls?.section_id ?? westernSecId,
+            class_id: cls?.id ?? null,
+            amount_kobo: Math.round(amount * 100),
+          });
+          if (error) errors.push({ row: i + 2, error: error.message });
+          else imported += 1;
+        }
+      }
+      return NextResponse.json({ ok: true, imported, errors });
+    }
 
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       const feeType = String(r.fee_type ?? "other").trim().toLowerCase();
-      const amountNaira = Number(r.amount_naira ?? 0);
-      if (!Number.isFinite(amountNaira) || amountNaira < 0) {
+      const amountNaira = parseNaira(r.amount_naira);
+      if (amountNaira === null) {
         errors.push({ row: i + 2, error: "Invalid amount_naira" });
         continue;
       }

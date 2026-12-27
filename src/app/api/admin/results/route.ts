@@ -63,12 +63,128 @@ export async function POST(request: NextRequest) {
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const wb = XLSX.read(buffer, { type: "buffer" });
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
-      wb.Sheets[wb.SheetNames[0]]
-    );
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1 });
 
     let imported = 0;
     const errors: Array<{ row: number; error: string }> = [];
+
+    // Detect Horizontal Result Sheet format (Row 2 has STUDENT NAME + subject headers, Row 3 has 1st CA / 2nd CA / Exam)
+    const row2 = (grid[1] ?? []) as unknown[];
+    const row3 = (grid[2] ?? []) as unknown[];
+    const isMatrixSheet =
+      row2.some((c) => String(c ?? "").toUpperCase().includes("STUDENT NAME")) &&
+      row3.some((c) => String(c ?? "").toUpperCase().includes("1ST CA"));
+
+    if (isMatrixSheet) {
+      const nameColIdx = row2.findIndex((c) =>
+        String(c ?? "").toUpperCase().includes("STUDENT NAME")
+      );
+
+      // Build subject blocks from Row 2 & Row 3
+      const subjectBlocks: Array<{
+        subjectName: string;
+        ca1Idx: number;
+        ca2Idx: number;
+        examIdx: number;
+      }> = [];
+
+      let currentSubject = "";
+      for (let col = nameColIdx + 1; col < Math.max(row2.length, row3.length); col++) {
+        const headerVal = String(row2[col] ?? "").trim();
+        if (headerVal) currentSubject = headerVal;
+        const subHeader = String(row3[col] ?? "").trim().toLowerCase();
+        if (currentSubject && subHeader.includes("1st ca")) {
+          subjectBlocks.push({
+            subjectName: currentSubject,
+            ca1Idx: col,
+            ca2Idx: col + 1,
+            examIdx: col + 2,
+          });
+        }
+      }
+
+      const { data: allStudents } = await supabase
+        .from("students")
+        .select("id, full_name, admission_number");
+      const studentByName = new Map(
+        (allStudents ?? []).map((s) => [s.full_name.trim().toLowerCase(), s.id])
+      );
+
+      for (let rIdx = 3; rIdx < grid.length; rIdx++) {
+        const r = (grid[rIdx] ?? []) as unknown[];
+        const studentName = String(r[nameColIdx] ?? "").trim();
+        if (!studentName || studentName.toLowerCase().startsWith("note:")) continue;
+
+        const studentId = studentByName.get(studentName.toLowerCase());
+        if (!studentId) {
+          errors.push({ row: rIdx + 1, error: `Student "${studentName}" not found` });
+          continue;
+        }
+
+        for (const blk of subjectBlocks) {
+          const rawCa1 = r[blk.ca1Idx];
+          const rawCa2 = r[blk.ca2Idx];
+          const rawExam = r[blk.examIdx];
+          if (
+            (rawCa1 === undefined || rawCa1 === "") &&
+            (rawCa2 === undefined || rawCa2 === "") &&
+            (rawExam === undefined || rawExam === "")
+          ) {
+            continue;
+          }
+
+          let subjId = subjMap.get(blk.subjectName.toLowerCase());
+          if (!subjId) {
+            const { data: createdSubj } = await supabase
+              .from("subjects")
+              .insert({ section_id: sectionId, name: blk.subjectName })
+              .select("id")
+              .single();
+            if (createdSubj) {
+              subjId = createdSubj.id;
+              subjMap.set(blk.subjectName.toLowerCase(), subjId);
+            }
+          }
+          if (!subjId) continue;
+
+          const ca1 = Number(rawCa1 ?? 0);
+          const ca2 = Number(rawCa2 ?? 0);
+          const exam = Number(rawExam ?? 0);
+
+          const { total, grade, remark } = computeResultTotalAndGrade(
+            { ca1, ca2, exam },
+            (config?.grade_scale as GradeBand[] | undefined) ?? undefined
+          );
+
+          const { error } = await supabase.from("results").upsert(
+            {
+              student_id: studentId,
+              section_id: sectionId,
+              class_id: classId,
+              subject_id: subjId,
+              session_id: session.id,
+              term_id: term.id,
+              scores: { ca1, ca2, exam },
+              total,
+              grade,
+              remark,
+              status: "published",
+              entered_by: user.id,
+              approved_by: user.id,
+              published_at: new Date().toISOString(),
+            },
+            { onConflict: "student_id,subject_id,session_id,term_id" }
+          );
+          if (error) errors.push({ row: rIdx + 1, error: error.message });
+          else imported += 1;
+        }
+      }
+
+      return NextResponse.json({ ok: true, imported, errors });
+    }
+
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
 
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];

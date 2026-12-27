@@ -13,7 +13,13 @@ const ALLOWED_TABLES = new Set([
 ]);
 
 const mutationSchema = z.object({
-  action: z.enum(["create", "toggle_publish", "delete", "update_contact"]),
+  action: z.enum([
+    "create",
+    "upsert_page",
+    "toggle_publish",
+    "delete",
+    "update_contact",
+  ]),
   table: z.string().optional(),
   id: z.string().uuid().optional(),
   is_published: z.boolean().optional(),
@@ -62,6 +68,32 @@ export async function POST(request: NextRequest) {
         updated_at: new Date().toISOString(),
       })
       .eq("id", 1);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "upsert_page") {
+    const pageSchema = z.object({
+      slug: z.string().min(2).max(100),
+      title: z.string().min(2).max(200),
+      body: z.string().min(2),
+      is_published: z.boolean().default(true),
+    });
+    const valid = pageSchema.safeParse(payload);
+    if (!valid.success) {
+      return NextResponse.json({ error: "Invalid page fields." }, { status: 400 });
+    }
+    const { error } = await supabase.from("cms_pages").upsert(
+      {
+        slug: valid.data.slug.trim().toLowerCase(),
+        title: valid.data.title,
+        body: valid.data.body,
+        is_published: valid.data.is_published,
+        updated_by: user.id,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "slug" }
+    );
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
   }

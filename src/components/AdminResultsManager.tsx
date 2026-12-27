@@ -183,9 +183,10 @@ export function AdminResultsManager({
           Bulk Import Scores (First Term, Second Term &amp; Examination)
         </h2>
         <p className="mt-1 text-xs text-slate-600">
-          Excel/CSV columns: <code>admission_number</code>,{" "}
-          <code>subject</code>, <code>first_term</code>,{" "}
-          <code>second_term</code>, <code>exam</code>.
+          Supports <strong>Multi-Subject Result Sheet (.xlsx)</strong> (Row 2:
+          STUDENT NAME + Subjects, Row 3: 1st CA, 2nd CA, Exam, Total) OR flat
+          CSV/XLSX (<code>admission_number</code>, <code>subject</code>,{" "}
+          <code>first_term</code>, <code>second_term</code>, <code>exam</code>).
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <select

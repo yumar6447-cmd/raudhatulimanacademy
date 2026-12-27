@@ -62,8 +62,34 @@ export function LoginForm({
     }
   }
 
+  const signUpHref =
+    portalType === "student"
+      ? "/register/student"
+      : portalType === "parent"
+      ? "/admissions"
+      : "/register";
+
+  const signUpLabel =
+    portalType === "student"
+      ? "Student Sign Up"
+      : portalType === "parent"
+      ? "Parent / Student Admissions"
+      : "Staff / Teacher / Bursar Sign Up";
+
   return (
     <div className="mx-auto w-full max-w-md rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm sm:p-8">
+      <div className="mb-5 flex rounded-xl border border-brand-blue-100 bg-brand-blue-50/50 p-1 text-xs font-semibold">
+        <span className="flex-1 rounded-lg bg-brand-blue-600 py-2 text-center text-white shadow-sm">
+          Sign In (Existing Account)
+        </span>
+        <Link
+          href={signUpHref}
+          className="flex-1 rounded-lg py-2 text-center text-brand-blue-800 hover:bg-white"
+        >
+          Sign Up (Register)
+        </Link>
+      </div>
+
       <h1 className="text-2xl font-bold text-brand-blue-900">{title}</h1>
 
       {errorMsg && (
@@ -122,9 +148,15 @@ export function LoginForm({
         </button>
       </form>
 
-      <div className="mt-6 border-t border-slate-100 pt-4 text-center text-xs text-slate-600">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
         <Link href="/" className="text-brand-blue-700 hover:underline">
           ← {dict.nav.home}
+        </Link>
+        <Link
+          href={signUpHref}
+          className="font-semibold text-brand-green-700 hover:underline"
+        >
+          New here? {signUpLabel} →
         </Link>
       </div>
     </div>

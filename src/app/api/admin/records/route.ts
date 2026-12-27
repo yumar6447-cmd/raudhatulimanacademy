@@ -13,6 +13,8 @@ const directStudentSchema = z.object({
   full_name: z.string().min(2),
   gender: z.enum(["male", "female"]),
   sections: z.array(z.enum(["western", "islamiyya", "tahfiz"])).min(1),
+  student_email: z.string().email().optional().or(z.literal("")),
+  student_password: z.string().min(6).optional().or(z.literal("")),
   parent_email: z.string().email(),
   parent_phone: z.string().min(6),
   parent_name: z.string().min(2),
@@ -76,12 +78,21 @@ export async function POST(request: NextRequest) {
       full_name: z.string().min(2),
       gender: z.enum(["male", "female"]),
       sections: z.string().min(1),
+      parent_name: z.string().min(2),
       parent_email: z.string().email(),
       parent_phone: z.coerce.string().min(6),
-      parent_name: z.string().min(2),
+      student_email: z.string().email().optional(),
+      student_password: z.coerce.string().min(6).optional(),
     });
 
     const errors: Array<{ row: number; error: string }> = [];
+    const created: Array<{
+      full_name: string;
+      admissionNumber: string;
+      studentEmail: string;
+      studentPassword: string;
+      parentEmail: string;
+    }> = [];
     let imported = 0;
 
     for (let i = 0; i < rows.length; i++) {
@@ -108,11 +119,13 @@ export async function POST(request: NextRequest) {
       }
 
       try {
-        await provisionStudentAndParent(
+        const creds = await provisionStudentAndParent(
           {
             full_name: parsedRow.data.full_name,
             gender: parsedRow.data.gender,
             sections: rawSections,
+            student_email: parsedRow.data.student_email,
+            student_password: parsedRow.data.student_password,
             parent: {
               guardian_name: parsedRow.data.parent_name,
               phone: parsedRow.data.parent_phone,
@@ -122,6 +135,13 @@ export async function POST(request: NextRequest) {
           },
           user.id
         );
+        created.push({
+          full_name: parsedRow.data.full_name,
+          admissionNumber: creds.admissionNumber,
+          studentEmail: creds.studentEmail,
+          studentPassword: creds.studentPassword,
+          parentEmail: creds.parentEmail,
+        });
         imported += 1;
       } catch (err) {
         errors.push({
@@ -131,7 +151,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ok: true, imported, errors });
+    return NextResponse.json({ ok: true, imported, created, errors });
   }
 
   const body = await request.json().catch(() => null);
@@ -148,6 +168,8 @@ export async function POST(request: NextRequest) {
           full_name: parsed.data.full_name,
           gender: parsed.data.gender,
           sections: parsed.data.sections,
+          student_email: parsed.data.student_email || undefined,
+          student_password: parsed.data.student_password || undefined,
           parent: {
             guardian_name: parsed.data.parent_name,
             phone: parsed.data.parent_phone,
@@ -157,7 +179,7 @@ export async function POST(request: NextRequest) {
         },
         user.id
       );
-      return NextResponse.json({ ok: true, ...res });
+      return NextResponse.json({ ok: true, ...res, credentials: res });
     } catch (err) {
       return NextResponse.json(
         { error: err instanceof Error ? err.message : "Failed." },

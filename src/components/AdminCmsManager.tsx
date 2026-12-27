@@ -20,19 +20,52 @@ interface CmsRow {
   is_published: boolean;
 }
 
+interface CmsPageRow {
+  id: string;
+  slug: string;
+  title: string;
+  body: string;
+  is_published: boolean;
+}
+
+interface CmsMediaRow {
+  id: string;
+  title: string;
+  media_type: string;
+  url: string;
+  contains_pupil: boolean;
+  has_parent_consent: boolean;
+  is_published: boolean;
+}
+
 export function AdminCmsManager({
   settings,
+  pages,
+  media,
   news,
   events,
   faqs,
 }: {
   settings: ContactSettings;
+  pages: CmsPageRow[];
+  media: CmsMediaRow[];
   news: CmsRow[];
   events: CmsRow[];
   faqs: CmsRow[];
 }) {
   const router = useRouter();
   const [contact, setContact] = useState(settings);
+  const [pageSlug, setPageSlug] = useState("about");
+  const [pageTitle, setPageTitle] = useState(
+    pages.find((p) => p.slug === "about")?.title ?? ""
+  );
+  const [pageBody, setPageBody] = useState(
+    pages.find((p) => p.slug === "about")?.body ?? ""
+  );
+  const [mediaTitle, setMediaTitle] = useState("");
+  const [mediaType, setMediaType] = useState<"photo" | "video">("photo");
+  const [mediaUrl, setMediaUrl] = useState("");
+  const [hasConsent, setHasConsent] = useState(true);
   const [newsTitle, setNewsTitle] = useState("");
   const [newsBody, setNewsBody] = useState("");
   const [eventTitle, setEventTitle] = useState("");
@@ -67,6 +100,177 @@ export function AdminCmsManager({
           {feedback}
         </div>
       )}
+
+      {/* Public Pages Editor (About, Western, Islamiyya, Tahfiz, Custom Pages) */}
+      <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-bold text-brand-blue-900">
+          Public Pages Editor (About, Western, Islamiyya, Tahfiz &amp; Custom)
+        </h2>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            callCms(
+              {
+                action: "upsert_page",
+                payload: {
+                  slug: pageSlug,
+                  title: pageTitle,
+                  body: pageBody,
+                  is_published: true,
+                },
+              },
+              `Page "${pageSlug}" saved.`
+            );
+          }}
+          className="mt-4 space-y-3"
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <select
+              value={pageSlug}
+              onChange={(e) => {
+                const nextSlug = e.target.value;
+                setPageSlug(nextSlug);
+                const found = pages.find((p) => p.slug === nextSlug);
+                setPageTitle(found?.title ?? "");
+                setPageBody(found?.body ?? "");
+              }}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="about">About Page (/about)</option>
+              <option value="section-western">Western Section (/sections/western)</option>
+              <option value="section-islamiyya">Islamiyya Section (/sections/islamiyya)</option>
+              <option value="section-tahfiz">Tahfiz Section (/sections/tahfiz)</option>
+              {pages
+                .filter(
+                  (p) =>
+                    ![
+                      "about",
+                      "section-western",
+                      "section-islamiyya",
+                      "section-tahfiz",
+                    ].includes(p.slug)
+                )
+                .map((p) => (
+                  <option key={p.id} value={p.slug}>
+                    Custom: /p/{p.slug}
+                  </option>
+                ))}
+            </select>
+            <input
+              type="text"
+              required
+              value={pageTitle}
+              onChange={(e) => setPageTitle(e.target.value)}
+              placeholder="Page Title"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <textarea
+            required
+            rows={4}
+            value={pageBody}
+            onChange={(e) => setPageBody(e.target.value)}
+            placeholder="Page content..."
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            className="rounded-xl bg-brand-blue-600 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Save Public Page
+          </button>
+        </form>
+      </section>
+
+      {/* Media Gallery Manager */}
+      <section className="rounded-2xl border border-brand-green-100 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-bold text-brand-green-900">
+          Media Gallery (/gallery)
+        </h2>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            callCms(
+              {
+                action: "create",
+                table: "cms_media",
+                payload: {
+                  title: mediaTitle,
+                  media_type: mediaType,
+                  url: mediaUrl,
+                  contains_pupil: true,
+                  has_parent_consent: hasConsent,
+                  is_published: true,
+                },
+              },
+              "Media item added."
+            );
+            setMediaTitle("");
+            setMediaUrl("");
+          }}
+          className="mt-4 grid gap-3 sm:grid-cols-3"
+        >
+          <input
+            type="text"
+            required
+            value={mediaTitle}
+            onChange={(e) => setMediaTitle(e.target.value)}
+            placeholder="Media Title"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+          <select
+            value={mediaType}
+            onChange={(e) => setMediaType(e.target.value as "photo" | "video")}
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="photo">Photo</option>
+            <option value="video">Video</option>
+          </select>
+          <input
+            type="url"
+            required
+            value={mediaUrl}
+            onChange={(e) => setMediaUrl(e.target.value)}
+            placeholder="Image/Video URL"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+          <label className="inline-flex items-center gap-2 text-xs sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={hasConsent}
+              onChange={(e) => setHasConsent(e.target.checked)}
+            />
+            Parental consent verified for pupil photos
+          </label>
+          <button
+            type="submit"
+            className="w-fit rounded-xl bg-brand-green-600 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Add to Gallery
+          </button>
+        </form>
+        <ul className="mt-4 divide-y divide-slate-100 text-xs">
+          {media.map((m) => (
+            <li key={m.id} className="flex items-center justify-between py-2">
+              <span>
+                [{m.media_type}] {m.title}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  callCms(
+                    { action: "delete", table: "cms_media", id: m.id },
+                    "Media removed."
+                  )
+                }
+                className="text-red-700 hover:underline"
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {/* Contact & School Identity */}
       <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">

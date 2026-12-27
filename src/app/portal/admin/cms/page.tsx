@@ -13,20 +13,31 @@ export default async function AdminCmsPage() {
   ]);
 
   const supabase = await createClient();
-  const [{ data: news }, { data: events }, { data: faqs }] = await Promise.all([
-    supabase
-      .from("cms_news")
-      .select("id, title, is_published")
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("cms_events")
-      .select("id, title, event_date, is_published")
-      .order("event_date", { ascending: true }),
-    supabase
-      .from("cms_faqs")
-      .select("id, question, is_published")
-      .order("sort_order", { ascending: true }),
-  ]);
+  const [{ data: pages }, { data: media }, { data: news }, { data: events }, { data: faqs }] =
+    await Promise.all([
+      supabase
+        .from("cms_pages")
+        .select("id, slug, title, body, is_published")
+        .order("slug"),
+      supabase
+        .from("cms_media")
+        .select(
+          "id, title, media_type, url, contains_pupil, has_parent_consent, is_published"
+        )
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("cms_news")
+        .select("id, title, is_published")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("cms_events")
+        .select("id, title, event_date, is_published")
+        .order("event_date", { ascending: true }),
+      supabase
+        .from("cms_faqs")
+        .select("id, question, is_published")
+        .order("sort_order", { ascending: true }),
+    ]);
 
   return (
     <PortalShell
@@ -55,6 +66,8 @@ export default async function AdminCmsPage() {
 
       <AdminCmsManager
         settings={settings}
+        pages={pages ?? []}
+        media={media ?? []}
         news={news ?? []}
         events={events ?? []}
         faqs={faqs ?? []}

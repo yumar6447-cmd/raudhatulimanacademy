@@ -150,6 +150,29 @@ export function AdminVacanciesManager({
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    onClick={() =>
+                      postVacancy(
+                        {
+                          action: "edit_vacancy",
+                          vacancy_id: v.id,
+                          title: v.title,
+                          department: v.department,
+                          description: v.description,
+                          is_open: !v.is_open,
+                        },
+                        `Vacancy marked ${!v.is_open ? "Open" : "Closed"}.`
+                      )
+                    }
+                    className={`rounded border px-2.5 py-1 font-semibold ${
+                      v.is_open
+                        ? "border-amber-200 text-amber-800 hover:bg-amber-50"
+                        : "border-brand-green-200 text-brand-green-800 hover:bg-brand-green-50"
+                    }`}
+                  >
+                    {v.is_open ? "Close" : "Open"}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setEditVacId(v.id);
                       setEditTitle(v.title);

@@ -210,7 +210,9 @@ export function FeesWorkspace({
 
           <div className="mt-4 border-t border-slate-100 pt-4">
             <p className="text-xs font-semibold text-slate-700">
-              Bulk Import Fee Breakdown (Excel / CSV — cols: fee_type, custom_name, section, amount_naira)
+              Bulk Import Fee Breakdown (Excel / CSV — supports Official Matrix
+              format: DESCRIPTION, PRE-NUR SEC, NUR SEC, PRI SEC, JSS SEC, SSS
+              SEC — or flat: fee_type, custom_name, section, amount_naira)
             </p>
             <input
               type="file"
@@ -232,6 +234,11 @@ export function FeesWorkspace({
               }}
               className="mt-2 block text-xs text-slate-700"
             />
+            <div className="mt-3 rounded-xl border border-brand-blue-100 bg-brand-blue-50/50 p-3 text-xs text-slate-700">
+              <strong>Official School Account Details:</strong> FCMB:{" "}
+              <span className="font-mono font-bold">2000056912</span> · STERLING
+              BANK: <span className="font-mono font-bold">0096832654</span>
+            </div>
           </div>
         </section>
       )}

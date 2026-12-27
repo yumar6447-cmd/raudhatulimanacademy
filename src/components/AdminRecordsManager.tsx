@@ -19,11 +19,23 @@ export function AdminRecordsManager({
 }) {
   const router = useRouter();
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [issuedList, setIssuedList] = useState<
+    Array<{
+      full_name: string;
+      admissionNumber?: string;
+      studentEmail?: string;
+      studentPassword?: string;
+      email?: string;
+      password?: string;
+    }>
+  >([]);
 
   // Direct Student state
   const [sName, setSName] = useState("");
   const [sGender, setSGender] = useState<"male" | "female">("male");
   const [sSections, setSSections] = useState<string[]>(["western"]);
+  const [sEmail, setSEmail] = useState("");
+  const [sPassword, setSPassword] = useState("");
   const [pName, setPName] = useState("");
   const [pEmail, setPEmail] = useState("");
   const [pPhone, setPPhone] = useState("");
@@ -44,6 +56,17 @@ export function AdminRecordsManager({
     if (!res.ok) {
       setFeedback(data.error ?? "Action failed.");
       return;
+    }
+    if (data.credentials) {
+      setIssuedList([
+        {
+          full_name: String(body.full_name ?? "Account"),
+          admissionNumber: data.credentials.admissionNumber ?? data.admissionNumber,
+          studentEmail: data.credentials.studentEmail ?? data.credentials.email,
+          studentPassword:
+            data.credentials.studentPassword ?? data.credentials.password,
+        },
+      ]);
     }
     setFeedback(
       data.admissionNumber ? `${msg} (${data.admissionNumber})` : msg
@@ -68,6 +91,9 @@ export function AdminRecordsManager({
       setFeedback(data.error ?? "Bulk import failed.");
       return;
     }
+    if (data.created?.length) {
+      setIssuedList(data.created);
+    }
     const errCount = data.errors?.length ?? 0;
     setFeedback(
       `Imported ${data.imported} student(s). Validation errors: ${errCount}.`
@@ -86,6 +112,53 @@ export function AdminRecordsManager({
         </div>
       )}
 
+      {issuedList.length > 0 && (
+        <div className="rounded-2xl border border-brand-blue-200 bg-brand-blue-50 p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-brand-blue-900">
+              Registration Numbers &amp; Login Details
+            </h3>
+            <button
+              type="button"
+              onClick={() => setIssuedList([])}
+              className="text-xs font-semibold text-brand-blue-700 hover:underline"
+            >
+              Dismiss
+            </button>
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left font-mono text-xs">
+              <thead className="border-b border-brand-blue-200 text-brand-blue-900">
+                <tr>
+                  <th className="py-1.5 pr-3">Name</th>
+                  <th className="py-1.5 pr-3">Reg / Admission No</th>
+                  <th className="py-1.5 pr-3">Login Email</th>
+                  <th className="py-1.5">Password</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-brand-blue-100">
+                {issuedList.map((item, idx) => (
+                  <tr key={idx}>
+                    <td className="py-1.5 pr-3 font-sans font-semibold">
+                      {item.full_name}
+                    </td>
+                    <td className="py-1.5 pr-3">
+                      {item.admissionNumber ?? "STAFF"}
+                    </td>
+                    <td className="py-1.5 pr-3">
+                      {item.studentEmail ?? item.email}
+                    </td>
+                    <td className="py-1.5 font-bold">
+                      {item.studentPassword ?? item.password}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Direct Student Registration */}
         <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
@@ -101,6 +174,8 @@ export function AdminRecordsManager({
                   full_name: sName,
                   gender: sGender,
                   sections: sSections,
+                  student_email: sEmail,
+                  student_password: sPassword,
                   parent_name: pName,
                   parent_email: pEmail,
                   parent_phone: pPhone,
@@ -108,6 +183,8 @@ export function AdminRecordsManager({
                 "Student registered"
               );
               setSName("");
+              setSEmail("");
+              setSPassword("");
               setPName("");
               setPEmail("");
               setPPhone("");
@@ -122,6 +199,22 @@ export function AdminRecordsManager({
               placeholder="Student Full Name"
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input
+                type="email"
+                value={sEmail}
+                onChange={(e) => setSEmail(e.target.value)}
+                placeholder="Student Login Email (optional)"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                value={sPassword}
+                onChange={(e) => setSPassword(e.target.value)}
+                placeholder="Student Password (optional)"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
             <select
               value={sGender}
               onChange={(e) => setSGender(e.target.value as "male" | "female")}
