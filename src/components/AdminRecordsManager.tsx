@@ -43,6 +43,7 @@ export function AdminRecordsManager({
   // Direct Staff state
   const [staffName, setStaffName] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
+  const [staffPassword, setStaffPassword] = useState("");
   const [staffRole, setStaffRole] = useState("teacher");
   const [bulkFile, setBulkFile] = useState<File | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -299,12 +300,14 @@ export function AdminRecordsManager({
                     action: "direct_staff",
                     full_name: staffName,
                     email: staffEmail,
+                    password: staffPassword,
                     role: staffRole,
                   },
                   "Staff account created."
                 );
                 setStaffName("");
                 setStaffEmail("");
+                setStaffPassword("");
               }}
               className="mt-4 space-y-3"
             >
@@ -321,7 +324,16 @@ export function AdminRecordsManager({
                 required
                 value={staffEmail}
                 onChange={(e) => setStaffEmail(e.target.value)}
-                placeholder="Staff Email"
+                placeholder="Staff Gmail / Login Email *"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                required
+                minLength={6}
+                value={staffPassword}
+                onChange={(e) => setStaffPassword(e.target.value)}
+                placeholder="Staff Password *"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
               <select

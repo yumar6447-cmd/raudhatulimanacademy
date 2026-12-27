@@ -295,18 +295,21 @@ export function SuperAdminManager({
             placeholder="Phone (Optional)"
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
-          <input
+            <input
             type="email"
+            required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Login Email (or leave blank to auto-generate)"
+            placeholder="Login Email / Gmail *"
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
           <input
             type="text"
+            required
+            minLength={6}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Strong Password (or auto-generate)"
+            placeholder="Strong Password * (click Generate above)"
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
           {role === "student" && (
@@ -334,10 +337,9 @@ export function SuperAdminManager({
           Bulk Import Accounts (Excel / CSV)
         </h2>
         <p className="mt-1 text-xs text-slate-600">
-          Columns: <code>full_name</code>, optional <code>role</code>,{" "}
-          <code>email</code>, <code>password</code>, <code>phone</code>,{" "}
-          <code>gender</code>. Missing emails &amp; passwords are
-          auto-generated securely.
+          Columns: <code>full_name</code>, <code>role</code>,{" "}
+          <code>email</code> (Gmail), <code>password</code>,{" "}
+          <code>phone</code>, <code>gender</code>.
         </p>
         <form
           onSubmit={handleBulkImport}

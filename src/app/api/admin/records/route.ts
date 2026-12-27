@@ -24,6 +24,7 @@ const directStaffSchema = z.object({
   action: z.literal("direct_staff"),
   full_name: z.string().min(2),
   email: z.string().email(),
+  password: z.string().min(6).optional().or(z.literal("")),
   phone: z.string().optional(),
   role: z.enum(["admin", "bursar", "teacher", "staff", "facilitator"]),
 });
@@ -197,6 +198,7 @@ export async function POST(request: NextRequest) {
       const res = await provisionRoleAccount({
         full_name: parsed.data.full_name,
         email: parsed.data.email,
+        password: parsed.data.password || undefined,
         phone: parsed.data.phone,
         role: parsed.data.role,
         actorId: user.id,

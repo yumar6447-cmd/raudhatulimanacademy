@@ -5,12 +5,27 @@ import { useRouter } from "next/navigation";
 
 interface Section {
   id: string;
+  slug: string;
   name: string;
+  description: string | null;
+  is_active: boolean;
 }
 interface ClassRow {
   id: string;
   name: string;
   section_id: string;
+}
+interface SubjectRow {
+  id: string;
+  name: string;
+  code: string | null;
+  section_id: string;
+}
+interface AssignmentRow {
+  id: string;
+  teacher_id: string;
+  section_id: string;
+  class_id: string;
 }
 interface Teacher {
   id: string;
@@ -27,6 +42,8 @@ interface LeaveRow {
 export function AdminAcademicsManager({
   sections,
   classes,
+  subjects,
+  assignments,
   teachers,
   leaves,
   currentSessionId,
@@ -34,6 +51,8 @@ export function AdminAcademicsManager({
 }: {
   sections: Section[];
   classes: ClassRow[];
+  subjects: SubjectRow[];
+  assignments: AssignmentRow[];
   teachers: Teacher[];
   leaves: LeaveRow[];
   currentSessionId: string | null;
@@ -59,6 +78,19 @@ export function AdminAcademicsManager({
   >("classes");
   const [acadFile, setAcadFile] = useState<File | null>(null);
   const [acadBusy, setAcadBusy] = useState(false);
+
+  // Edit Class / Subject state
+  const [editClassId, setEditClassId] = useState<string | null>(null);
+  const [editClassName, setEditClassName] = useState("");
+  const [editClassSec, setEditClassSec] = useState("");
+  const [editSubjId, setEditSubjId] = useState<string | null>(null);
+  const [editSubjName, setEditSubjName] = useState("");
+  const [editSubjSec, setEditSubjSec] = useState("");
+
+  const secName = (id: string) => sections.find((s) => s.id === id)?.name ?? "Section";
+  const clsName = (id: string) => classes.find((c) => c.id === id)?.name ?? "Class";
+  const teacherName = (id: string) =>
+    teachers.find((t) => t.id === id)?.full_name ?? "Teacher";
 
   async function postAction(body: Record<string, unknown>, msg: string) {
     setFeedback(null);
@@ -328,6 +360,251 @@ export function AdminAcademicsManager({
           </form>
         )}
       </section>
+
+      {/* Existing Lists: Sections, Classes, Subjects & Teacher Assignments (Edit / Change / Remove) */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-brand-blue-900">
+            Sections ({sections.length})
+          </h2>
+          <ul className="mt-3 divide-y divide-slate-100 text-xs">
+            {sections.map((s) => (
+              <li key={s.id} className="flex items-center justify-between py-2">
+                <span>
+                  <strong>{s.name}</strong> ({s.slug}) ·{" "}
+                  {s.is_active ? "Active" : "Inactive"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    postAction(
+                      {
+                        action: "edit_section",
+                        id: s.id,
+                        name: s.name,
+                        description: s.description ?? "",
+                        is_active: !s.is_active,
+                      },
+                      `Section ${s.name} updated.`
+                    )
+                  }
+                  className="rounded border px-2.5 py-0.5"
+                >
+                  {s.is_active ? "Deactivate" : "Activate"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-brand-blue-900">
+            Classes ({classes.length})
+          </h2>
+          <ul className="mt-3 max-h-64 divide-y divide-slate-100 overflow-y-auto text-xs">
+            {classes.map((c) => (
+              <li key={c.id} className="flex items-center justify-between py-2">
+                <span>
+                  <strong>{c.name}</strong> · {secName(c.section_id)}
+                </span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditClassId(c.id);
+                      setEditClassName(c.name);
+                      setEditClassSec(c.section_id);
+                    }}
+                    className="rounded border border-brand-blue-200 px-2 py-0.5 text-brand-blue-800"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      postAction(
+                        { action: "delete_class", id: c.id },
+                        "Class removed."
+                      )
+                    }
+                    className="rounded border border-red-200 px-2 py-0.5 text-red-700"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {editClassId && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                postAction(
+                  {
+                    action: "edit_class",
+                    id: editClassId,
+                    name: editClassName,
+                    section_id: editClassSec,
+                  },
+                  "Class updated."
+                );
+                setEditClassId(null);
+              }}
+              className="mt-3 flex flex-wrap gap-2 border-t pt-3 text-xs"
+            >
+              <input
+                type="text"
+                required
+                value={editClassName}
+                onChange={(e) => setEditClassName(e.target.value)}
+                className="rounded border px-2 py-1"
+              />
+              <select
+                value={editClassSec}
+                onChange={(e) => setEditClassSec(e.target.value)}
+                className="rounded border px-2 py-1"
+              >
+                {sections.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="rounded bg-brand-blue-600 px-3 py-1 text-white"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditClassId(null)}
+                className="rounded border px-3 py-1"
+              >
+                Cancel
+              </button>
+            </form>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-brand-green-100 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-brand-green-900">
+            Subjects ({subjects.length})
+          </h2>
+          <ul className="mt-3 max-h-64 divide-y divide-slate-100 overflow-y-auto text-xs">
+            {subjects.map((sb) => (
+              <li key={sb.id} className="flex items-center justify-between py-2">
+                <span>
+                  <strong>{sb.name}</strong> · {secName(sb.section_id)}
+                </span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditSubjId(sb.id);
+                      setEditSubjName(sb.name);
+                      setEditSubjSec(sb.section_id);
+                    }}
+                    className="rounded border border-brand-blue-200 px-2 py-0.5 text-brand-blue-800"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      postAction(
+                        { action: "delete_subject", id: sb.id },
+                        "Subject removed."
+                      )
+                    }
+                    className="rounded border border-red-200 px-2 py-0.5 text-red-700"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {editSubjId && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                postAction(
+                  {
+                    action: "edit_subject",
+                    id: editSubjId,
+                    name: editSubjName,
+                    section_id: editSubjSec,
+                  },
+                  "Subject updated."
+                );
+                setEditSubjId(null);
+              }}
+              className="mt-3 flex flex-wrap gap-2 border-t pt-3 text-xs"
+            >
+              <input
+                type="text"
+                required
+                value={editSubjName}
+                onChange={(e) => setEditSubjName(e.target.value)}
+                className="rounded border px-2 py-1"
+              />
+              <select
+                value={editSubjSec}
+                onChange={(e) => setEditSubjSec(e.target.value)}
+                className="rounded border px-2 py-1"
+              >
+                {sections.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="rounded bg-brand-green-600 px-3 py-1 text-white"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditSubjId(null)}
+                className="rounded border px-3 py-1"
+              >
+                Cancel
+              </button>
+            </form>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-brand-blue-900">
+            Teacher Assignments ({assignments.length})
+          </h2>
+          <ul className="mt-3 max-h-64 divide-y divide-slate-100 overflow-y-auto text-xs">
+            {assignments.map((a) => (
+              <li key={a.id} className="flex items-center justify-between py-2">
+                <span>
+                  <strong>{teacherName(a.teacher_id)}</strong> →{" "}
+                  {secName(a.section_id)} / {clsName(a.class_id)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    postAction(
+                      { action: "delete_assignment", id: a.id },
+                      "Assignment removed."
+                    )
+                  }
+                  className="rounded border border-red-200 px-2 py-0.5 text-red-700"
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
 
       {/* Announcements & Leave Requests */}
       {/* Bulk Import Sections, Classes, Subjects, Assignments */}

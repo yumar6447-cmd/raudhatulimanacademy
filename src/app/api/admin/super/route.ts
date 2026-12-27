@@ -286,10 +286,37 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({ ok: true, credentials: creds });
     } catch (err) {
-      return NextResponse.json(
-        { error: err instanceof Error ? err.message : "Approval failed." },
-        { status: 500 }
-      );
+      const msg = err instanceof Error ? err.message : "Approval failed.";
+      // If user already exists in auth, activate their profile and mark request approved
+      if (msg.toLowerCase().includes("already") || msg.toLowerCase().includes("exists")) {
+        const { data: existingProf } = await admin
+          .from("profiles")
+          .select("id")
+          .eq("email", reqRow.email.trim().toLowerCase())
+          .maybeSingle();
+
+        if (existingProf) {
+          await admin
+            .from("profiles")
+            .update({
+              role: reqRow.requested_role as UserRole,
+              status: "active",
+            })
+            .eq("id", existingProf.id);
+        }
+
+        await admin
+          .from("account_registration_requests")
+          .update({
+            status: "approved",
+            reviewed_by: user.id,
+            reviewed_at: new Date().toISOString(),
+          })
+          .eq("id", reqRow.id);
+
+        return NextResponse.json({ ok: true });
+      }
+      return NextResponse.json({ error: msg }, { status: 500 });
     }
   }
 

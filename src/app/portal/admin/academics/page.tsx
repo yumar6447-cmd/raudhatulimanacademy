@@ -16,13 +16,19 @@ export default async function AdminAcademicsPage() {
   const [
     { data: sections },
     { data: classes },
+    { data: subjects },
+    { data: assignments },
     { data: teachers },
     { data: leaves },
     { data: session },
     { data: term },
   ] = await Promise.all([
-    supabase.from("sections").select("id, name").order("name"),
+    supabase.from("sections").select("id, slug, name, description, is_active").order("name"),
     supabase.from("classes").select("id, name, section_id").order("level_order"),
+    supabase.from("subjects").select("id, name, code, section_id").order("name"),
+    supabase
+      .from("teacher_assignments")
+      .select("id, teacher_id, section_id, class_id"),
     supabase
       .from("profiles")
       .select("id, full_name")
@@ -69,6 +75,8 @@ export default async function AdminAcademicsPage() {
       <AdminAcademicsManager
         sections={sections ?? []}
         classes={classes ?? []}
+        subjects={subjects ?? []}
+        assignments={assignments ?? []}
         teachers={teachers ?? []}
         leaves={leaves ?? []}
         currentSessionId={session?.id ?? null}

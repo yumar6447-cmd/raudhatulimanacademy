@@ -231,6 +231,112 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === "edit_section") {
+    const parsed = z
+      .object({
+        id: z.string().uuid(),
+        name: z.string().min(2).max(120),
+        description: z.string().max(400).optional(),
+        is_active: z.boolean().default(true),
+      })
+      .safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid section." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("sections")
+      .update({
+        name: parsed.data.name,
+        description: parsed.data.description ?? null,
+        is_active: parsed.data.is_active,
+      })
+      .eq("id", parsed.data.id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "edit_class") {
+    const parsed = z
+      .object({
+        id: z.string().uuid(),
+        section_id: z.string().uuid(),
+        name: z.string().min(1).max(80),
+      })
+      .safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid class." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("classes")
+      .update({ section_id: parsed.data.section_id, name: parsed.data.name })
+      .eq("id", parsed.data.id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "delete_class") {
+    const parsed = z.object({ id: z.string().uuid() }).safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid class." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("classes")
+      .delete()
+      .eq("id", parsed.data.id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "edit_subject") {
+    const parsed = z
+      .object({
+        id: z.string().uuid(),
+        section_id: z.string().uuid(),
+        name: z.string().min(1).max(120),
+        code: z.string().max(20).optional(),
+      })
+      .safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid subject." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("subjects")
+      .update({
+        section_id: parsed.data.section_id,
+        name: parsed.data.name,
+        code: parsed.data.code || null,
+      })
+      .eq("id", parsed.data.id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "delete_subject") {
+    const parsed = z.object({ id: z.string().uuid() }).safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid subject." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("subjects")
+      .delete()
+      .eq("id", parsed.data.id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "delete_assignment") {
+    const parsed = z.object({ id: z.string().uuid() }).safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid assignment." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("teacher_assignments")
+      .delete()
+      .eq("id", parsed.data.id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
   if (action === "add_announcement") {
     const parsed = z
       .object({
