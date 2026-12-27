@@ -19,6 +19,7 @@ export interface StudentRegistrationInput {
   student_email?: string;
   student_password?: string;
   sections: Array<"western" | "islamiyya" | "tahfiz">;
+  requested_classes?: Record<string, string>;
   parent: {
     father_name?: string;
     mother_name?: string;
@@ -208,21 +209,27 @@ export async function provisionStudentAndParent(
 
   if (session && term && sectionRows?.length) {
     for (const sec of sectionRows) {
-      const { data: firstClass } = await admin
-        .from("classes")
-        .select("id")
-        .eq("section_id", sec.id)
-        .order("level_order", { ascending: true })
-        .limit(1)
-        .maybeSingle();
+      const chosenClassId = input.requested_classes?.[sec.slug];
+      let targetClassId = chosenClassId || null;
 
-      if (firstClass) {
+      if (!targetClassId) {
+        const { data: firstClass } = await admin
+          .from("classes")
+          .select("id")
+          .eq("section_id", sec.id)
+          .order("level_order", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        targetClassId = firstClass?.id ?? null;
+      }
+
+      if (targetClassId) {
         await admin.from("student_enrollments").insert({
           student_id: studentRow.id,
           session_id: session.id,
           term_id: term.id,
           section_id: sec.id,
-          class_id: firstClass.id,
+          class_id: targetClassId,
           status: "active",
         });
       }

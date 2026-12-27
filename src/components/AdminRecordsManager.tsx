@@ -47,6 +47,13 @@ export function AdminRecordsManager({
   const [staffRole, setStaffRole] = useState("teacher");
   const [bulkFile, setBulkFile] = useState<File | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+
+  const visibleStudents = students.filter((st) => {
+    if (statusFilter === "all") return true;
+    if (statusFilter === "archived") return Boolean(st.archived_at);
+    return !st.archived_at && st.status === statusFilter;
+  });
 
   async function postJson(body: Record<string, unknown>, msg: string) {
     setFeedback(null);
@@ -388,9 +395,27 @@ export function AdminRecordsManager({
 
       {/* Student Roster & Lifecycle Actions */}
       <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-bold text-brand-blue-900">
-          Student Records &amp; Lifecycle
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-brand-blue-900">
+            Student Records &amp; Status ({visibleStudents.length})
+          </h2>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+          >
+            <option value="all">All Statuses</option>
+            <option value="new">New Student</option>
+            <option value="active">Active</option>
+            <option value="returning">Returning</option>
+            <option value="promoted">Promoted</option>
+            <option value="transferred">Transferred</option>
+            <option value="suspended">Suspended</option>
+            <option value="withdrawn">Withdrawn</option>
+            <option value="graduated">Graduated</option>
+            <option value="archived">Archived</option>
+          </select>
+        </div>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 text-slate-600">
@@ -399,48 +424,46 @@ export function AdminRecordsManager({
                 <th className="py-2 pr-3">Full Name</th>
                 <th className="py-2 pr-3">Gender</th>
                 <th className="py-2 pr-3">Status</th>
-                <th className="py-2">Lifecycle Actions</th>
+                <th className="py-2">Change Status / Lifecycle</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {students.map((st) => (
+              {visibleStudents.map((st) => (
                 <tr key={st.id}>
                   <td className="py-2.5 pr-3 font-mono font-semibold">
                     {st.admission_number}
                   </td>
                   <td className="py-2.5 pr-3">{st.full_name}</td>
                   <td className="py-2.5 pr-3 capitalize">{st.gender}</td>
-                  <td className="py-2.5 pr-3 uppercase">
-                    {st.archived_at ? "archived" : st.status}
+                  <td className="py-2.5 pr-3">
+                    <span className="rounded-full bg-brand-blue-50 px-2.5 py-0.5 text-[10px] font-bold uppercase text-brand-blue-900">
+                      {st.archived_at ? "archived" : st.status}
+                    </span>
                   </td>
                   <td className="py-2.5 flex flex-wrap gap-1.5">
-                    {(
-                      [
-                        "promoted",
-                        "transferred",
-                        "withdrawn",
-                        "graduated",
-                        "returning_registered",
-                      ] as const
-                    ).map((act) => (
-                      <button
-                        key={act}
-                        type="button"
-                        onClick={() =>
-                          postJson(
-                            {
-                              action: "lifecycle",
-                              studentId: st.id,
-                              lifecycleAction: act,
-                            },
-                            `Student marked as ${act}.`
-                          )
-                        }
-                        className="rounded-md border border-slate-200 px-2 py-0.5 hover:bg-brand-blue-50"
-                      >
-                        {act.replace("_", " ")}
-                      </button>
-                    ))}
+                    <select
+                      value={st.status}
+                      onChange={(e) =>
+                        postJson(
+                          {
+                            action: "lifecycle",
+                            studentId: st.id,
+                            lifecycleAction: e.target.value,
+                          },
+                          `${st.full_name} marked as ${e.target.value}.`
+                        )
+                      }
+                      className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold"
+                    >
+                      <option value="new">New Student</option>
+                      <option value="active">Active</option>
+                      <option value="returning">Returning</option>
+                      <option value="promoted">Promoted</option>
+                      <option value="transferred">Transferred</option>
+                      <option value="suspended">Suspended</option>
+                      <option value="withdrawn">Withdrawn</option>
+                      <option value="graduated">Graduated</option>
+                    </select>
                     {!st.archived_at && (
                       <button
                         type="button"

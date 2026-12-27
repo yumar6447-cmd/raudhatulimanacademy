@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, Calendar, GraduationCap, Newspaper, ShieldCheck } from "lucide-react";
+import { Award, BookOpen, Calendar, GraduationCap, Newspaper, ShieldCheck, User } from "lucide-react";
 import { PublicShell } from "@/components/PublicShell";
 import { getServerI18n } from "@/lib/i18n/server";
 import { getSchoolSettings } from "@/lib/supabase/server";
@@ -8,14 +8,16 @@ import {
   getPublishedEvents,
   getPublishedNews,
 } from "@/lib/cms/queries";
+import { getPublishedLeadership } from "@/lib/portal/config";
 
 export default async function HomePage() {
-  const [{ dict }, settings, banners, news, events] = await Promise.all([
+  const [{ dict }, settings, banners, news, events, leadership] = await Promise.all([
     getServerI18n(),
     getSchoolSettings(),
     getPublishedBanners(),
     getPublishedNews(3),
     getPublishedEvents(3),
+    getPublishedLeadership(),
   ]);
 
   const hero = banners[0];
@@ -96,6 +98,62 @@ export default async function HomePage() {
             </Link>
           );
         })}
+      </section>
+
+      <section className="mt-10 rounded-2xl border border-brand-green-100 bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-bold text-brand-green-900">
+              <Award className="h-5 w-5 text-brand-green-600" aria-hidden="true" />
+              School Leadership &amp; Ranks Portfolio
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Meet the Head Mistress, Bursar, Examination Officer, and key
+              academic &amp; administrative officers of {settings.school_name}.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {leadership.map((leader) => (
+            <article
+              key={leader.id}
+              className="flex flex-col items-center rounded-2xl border border-brand-blue-100 bg-brand-blue-50/30 p-5 text-center transition hover:border-brand-green-300 hover:bg-white hover:shadow-sm"
+            >
+              <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-2 border-brand-green-200 bg-white shadow-sm">
+                {leader.photo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={leader.photo_url}
+                    alt={leader.full_name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <User
+                    className="h-9 w-9 text-brand-green-600"
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+              <span className="mt-3 rounded-full bg-brand-green-100 px-3 py-0.5 text-[11px] font-bold uppercase text-brand-green-800">
+                {leader.rank_title}
+              </span>
+              <h3 className="mt-2 text-sm font-bold text-slate-900">
+                {leader.full_name}
+              </h3>
+              {leader.department && (
+                <p className="text-[11px] font-medium text-brand-blue-700">
+                  {leader.department}
+                </p>
+              )}
+              {leader.bio && (
+                <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                  {leader.bio}
+                </p>
+              )}
+            </article>
+          ))}
+        </div>
       </section>
 
       <section className="mt-10 grid gap-6 lg:grid-cols-2">

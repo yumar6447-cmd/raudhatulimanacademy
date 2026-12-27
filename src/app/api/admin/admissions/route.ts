@@ -68,6 +68,7 @@ export async function POST(request: NextRequest) {
     const parent = app.parent_data as Record<string, unknown>;
     const reqSec = app.requested_sections as {
       sections?: Array<"western" | "islamiyya" | "tahfiz">;
+      classes?: Record<string, string>;
     };
 
     const created = await provisionStudentAndParent(
@@ -83,6 +84,7 @@ export async function POST(request: NextRequest) {
         health_notes: applicant.health_notes,
         emergency_contact: applicant.emergency_contact,
         sections: reqSec.sections?.length ? reqSec.sections : ["western"],
+        requested_classes: reqSec.classes ?? {},
         parent: {
           father_name: parent.father_name as string | undefined,
           mother_name: parent.mother_name as string | undefined,

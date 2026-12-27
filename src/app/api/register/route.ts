@@ -19,6 +19,7 @@ const registerSchema = z.object({
   ]),
   gender: z.enum(["male", "female"]).optional(),
   sections: z.array(z.enum(["western", "islamiyya", "tahfiz"])).optional(),
+  requested_classes: z.record(z.string()).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -65,7 +66,10 @@ export async function POST(request: NextRequest) {
         requested_role: parsed.data.role,
         gender: parsed.data.gender ?? null,
         sections: parsed.data.sections ?? [],
-        extra_data: { initial_password: parsed.data.password },
+        extra_data: {
+          initial_password: parsed.data.password,
+          requested_classes: parsed.data.requested_classes ?? {},
+        },
         status: "pending",
       });
 

@@ -11,6 +11,12 @@ interface CustomField {
   is_required: boolean;
 }
 
+interface ClassOption {
+  id: string;
+  name: string;
+  section_slug: string;
+}
+
 const SECTIONS = [
   { slug: "western", label: "Western Education" },
   { slug: "islamiyya", label: "Islamiyya Section" },
@@ -19,10 +25,13 @@ const SECTIONS = [
 
 export function AdmissionsForm({
   customFields,
+  classOptions = [],
 }: {
   customFields: CustomField[];
+  classOptions?: ClassOption[];
 }) {
   const [sections, setSections] = useState<string[]>(["western"]);
+  const [requestedClasses, setRequestedClasses] = useState<Record<string, string>>({});
   const [isReturning, setIsReturning] = useState(false);
   const [existingAdmNo, setExistingAdmNo] = useState("");
 
@@ -95,6 +104,7 @@ export function AdmissionsForm({
             data_consent: dataConsent,
           },
           sections,
+          requested_classes: requestedClasses,
           is_returning_student: isReturning,
           existing_admission_number: existingAdmNo,
           custom_fields: customValues,
@@ -144,20 +154,52 @@ export function AdmissionsForm({
           A student may join one, two, or all three sections under one profile
           and one combined fee account.
         </p>
-        <div className="mt-3 flex flex-wrap gap-3">
-          {SECTIONS.map((s) => (
-            <label
-              key={s.slug}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-brand-blue-200 bg-white px-4 py-2 text-sm font-medium"
-            >
-              <input
-                type="checkbox"
-                checked={sections.includes(s.slug)}
-                onChange={() => toggleSection(s.slug)}
-              />
-              {s.label}
-            </label>
-          ))}
+        <div className="mt-3 space-y-2.5">
+          {SECTIONS.map((s) => {
+            const checked = sections.includes(s.slug);
+            const secClasses = classOptions.filter(
+              (c) => c.section_slug === s.slug
+            );
+            return (
+              <div
+                key={s.slug}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-blue-200 bg-white px-4 py-2.5"
+              >
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleSection(s.slug)}
+                  />
+                  {s.label}
+                </label>
+
+                {checked && (
+                  <select
+                    value={requestedClasses[s.slug] ?? ""}
+                    onChange={(e) =>
+                      setRequestedClasses((prev) => ({
+                        ...prev,
+                        [s.slug]: e.target.value,
+                      }))
+                    }
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800"
+                  >
+                    <option value="">
+                      {secClasses.length > 0
+                        ? `Select ${s.label} Class...`
+                        : "No classes uploaded yet"}
+                    </option>
+                    {secClasses.map((cls) => (
+                      <option key={cls.id} value={cls.id}>
+                        {cls.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-4">

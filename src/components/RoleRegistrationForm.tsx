@@ -34,12 +34,20 @@ function generateSchoolEmail(name: string, role: string) {
   return `${slug}.${role}.${num}@raudhatulimanacademy.edu.ng`;
 }
 
+interface ClassOption {
+  id: string;
+  name: string;
+  section_slug: string;
+}
+
 export function RoleRegistrationForm({
   role,
   roleLabel,
+  classOptions = [],
 }: {
   role: "student" | "bursar" | "teacher" | "staff" | "admin" | "facilitator";
   roleLabel: string;
+  classOptions?: ClassOption[];
 }) {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -47,6 +55,7 @@ export function RoleRegistrationForm({
   const [password, setPassword] = useState("");
   const [gender, setGender] = useState<"male" | "female">("male");
   const [sections, setSections] = useState<string[]>(["western"]);
+  const [requestedClasses, setRequestedClasses] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
     null
@@ -74,6 +83,7 @@ export function RoleRegistrationForm({
           role,
           gender: role === "student" ? gender : undefined,
           sections: role === "student" ? sections : undefined,
+          requested_classes: role === "student" ? requestedClasses : undefined,
         }),
       });
       const data = await res.json();
@@ -152,23 +162,57 @@ export function RoleRegistrationForm({
               <option value="male">Male</option>
               <option value="female">Female</option>
             </select>
-            <div className="flex flex-wrap gap-3 text-xs">
-              {["western", "islamiyya", "tahfiz"].map((sec) => (
-                <label key={sec} className="inline-flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={sections.includes(sec)}
-                    onChange={() =>
-                      setSections((prev) =>
-                        prev.includes(sec)
-                          ? prev.filter((x) => x !== sec)
-                          : [...prev, sec]
-                      )
-                    }
-                  />
-                  {sec}
-                </label>
-              ))}
+            <div className="space-y-2 text-xs">
+              {(["western", "islamiyya", "tahfiz"] as const).map((sec) => {
+                const checked = sections.includes(sec);
+                const secClasses = classOptions.filter(
+                  (c) => c.section_slug === sec
+                );
+                return (
+                  <div
+                    key={sec}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-blue-100 bg-white px-3 py-2"
+                  >
+                    <label className="inline-flex items-center gap-1.5 font-semibold capitalize">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setSections((prev) =>
+                            prev.includes(sec)
+                              ? prev.filter((x) => x !== sec)
+                              : [...prev, sec]
+                          )
+                        }
+                      />
+                      {sec}
+                    </label>
+                    {checked && (
+                      <select
+                        value={requestedClasses[sec] ?? ""}
+                        onChange={(e) =>
+                          setRequestedClasses((prev) => ({
+                            ...prev,
+                            [sec]: e.target.value,
+                          }))
+                        }
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                      >
+                        <option value="">
+                          {secClasses.length > 0
+                            ? `Select ${sec} class...`
+                            : "No classes uploaded yet"}
+                        </option>
+                        {secClasses.map((cls) => (
+                          <option key={cls.id} value={cls.id}>
+                            {cls.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

@@ -167,6 +167,17 @@ export default async function AdminPortalPage() {
               Add, edit &amp; remove logins, sections, and sessions.
             </p>
           </Link>
+          <Link
+            href="/portal/admin/portal-settings"
+            className="rounded-2xl border border-brand-green-300 bg-brand-green-50 p-5 shadow-sm transition hover:bg-brand-green-100"
+          >
+            <h3 className="font-semibold text-brand-green-900">
+              Student Dashboard &amp; Ranks →
+            </h3>
+            <p className="mt-1 text-xs text-slate-700">
+              Edit Student Portal &amp; Leadership Portfolio (Head Mistress, Bursar, Exam Officer).
+            </p>
+          </Link>
         </div>
       </div>
     </PortalShell>

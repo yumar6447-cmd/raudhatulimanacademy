@@ -33,8 +33,12 @@ const lifecycleSchema = z.object({
   action: z.literal("lifecycle"),
   studentId: z.string().uuid(),
   lifecycleAction: z.enum([
+    "new",
+    "active",
+    "returning",
     "promoted",
     "transferred",
+    "suspended",
     "withdrawn",
     "graduated",
     "returning_registered",
@@ -220,23 +224,40 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid lifecycle action." }, { status: 400 });
     }
 
-    const statusMap: Record<string, "active" | "withdrawn" | "graduated"> = {
-      promoted: "active",
-      transferred: "active",
-      returning_registered: "active",
+    const statusMap: Record<
+      string,
+      "new" | "active" | "returning" | "promoted" | "transferred" | "suspended" | "withdrawn" | "graduated"
+    > = {
+      new: "new",
+      active: "active",
+      returning: "returning",
+      promoted: "promoted",
+      transferred: "transferred",
+      suspended: "suspended",
+      returning_registered: "returning",
       withdrawn: "withdrawn",
       graduated: "graduated",
     };
 
+    const nextStatus = statusMap[parsed.data.lifecycleAction] ?? "active";
     await supabase
       .from("students")
-      .update({ status: statusMap[parsed.data.lifecycleAction] })
+      .update({ status: nextStatus })
       .eq("id", parsed.data.studentId);
+
+    const logAction =
+      parsed.data.lifecycleAction === "returning"
+        ? "returning_registered"
+        : ["promoted", "transferred", "withdrawn", "graduated", "returning_registered"].includes(
+            parsed.data.lifecycleAction
+          )
+        ? parsed.data.lifecycleAction
+        : "transferred";
 
     await supabase.from("student_lifecycle_logs").insert({
       student_id: parsed.data.studentId,
-      action: parsed.data.lifecycleAction,
-      notes: parsed.data.notes ?? null,
+      action: logAction,
+      notes: parsed.data.notes ?? `Status set to ${nextStatus}`,
       actor_id: user.id,
     });
 
