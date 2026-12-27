@@ -75,6 +75,8 @@ export function FeesWorkspace({
 
   // Reversal request
   const [revReason, setRevReason] = useState("");
+  const [feeBulkFile, setFeeBulkFile] = useState<File | null>(null);
+  const [feeBulkBusy, setFeeBulkBusy] = useState(false);
 
   const totalBilled = invoices.reduce((s, i) => s + Number(i.total_kobo), 0);
   const totalCollected = invoices.reduce((s, i) => s + Number(i.paid_kobo), 0);
@@ -214,26 +216,45 @@ export function FeesWorkspace({
               format: DESCRIPTION, PRE-NUR SEC, NUR SEC, PRI SEC, JSS SEC, SSS
               SEC — or flat: fee_type, custom_name, section, amount_naira)
             </p>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!feeBulkFile) return;
+                setFeeBulkBusy(true);
                 setFeedback("Importing fee breakdown...");
-                const fd = new FormData();
-                fd.append("file", file);
-                const res = await fetch("/api/fees", { method: "POST", body: fd });
-                const data = await res.json();
-                setFeedback(
-                  res.ok
-                    ? `Imported ${data.imported} fee item(s). Errors: ${data.errors?.length ?? 0}.`
-                    : data.error ?? "Bulk import failed."
-                );
-                router.refresh();
+                try {
+                  const fd = new FormData();
+                  fd.append("file", feeBulkFile);
+                  const res = await fetch("/api/fees", { method: "POST", body: fd });
+                  const data = await res.json();
+                  setFeedback(
+                    res.ok
+                      ? `Imported ${data.imported} fee item(s). Errors: ${data.errors?.length ?? 0}.`
+                      : data.error ?? "Bulk import failed."
+                  );
+                  setFeeBulkFile(null);
+                  router.refresh();
+                } finally {
+                  setFeeBulkBusy(false);
+                }
               }}
-              className="mt-2 block text-xs text-slate-700"
-            />
+              className="mt-2 flex flex-wrap items-center gap-3"
+            >
+              <input
+                type="file"
+                required
+                accept=".xlsx,.xls,.csv"
+                onChange={(e) => setFeeBulkFile(e.target.files?.[0] ?? null)}
+                className="block text-xs text-slate-700"
+              />
+              <button
+                type="submit"
+                disabled={feeBulkBusy || !feeBulkFile}
+                className="rounded-xl bg-brand-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-blue-700 disabled:opacity-60"
+              >
+                {feeBulkBusy ? "Uploading..." : "Upload & Import Fees"}
+              </button>
+            </form>
             <div className="mt-3 rounded-xl border border-brand-blue-100 bg-brand-blue-50/50 p-3 text-xs text-slate-700">
               <strong>Official School Account Details:</strong> FCMB:{" "}
               <span className="font-mono font-bold">2000056912</span> · STERLING

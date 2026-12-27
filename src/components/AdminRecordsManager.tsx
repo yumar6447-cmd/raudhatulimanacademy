@@ -44,6 +44,8 @@ export function AdminRecordsManager({
   const [staffName, setStaffName] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
   const [staffRole, setStaffRole] = useState("teacher");
+  const [bulkFile, setBulkFile] = useState<File | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   async function postJson(body: Record<string, unknown>, msg: string) {
     setFeedback(null);
@@ -74,31 +76,40 @@ export function AdminRecordsManager({
     router.refresh();
   }
 
-  async function handleBulkImport(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFeedback("Importing Excel/CSV...");
-
-    const formData = new FormData();
-    formData.append("file", file);
-
-    const res = await fetch("/api/admin/records", {
-      method: "POST",
-      body: formData,
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setFeedback(data.error ?? "Bulk import failed.");
+  async function handleBulkImport(e: React.FormEvent) {
+    e.preventDefault();
+    if (!bulkFile) {
+      setFeedback("Please select an Excel or CSV file first.");
       return;
     }
-    if (data.created?.length) {
-      setIssuedList(data.created);
+    setBulkBusy(true);
+    setFeedback("Importing Excel/CSV...");
+
+    try {
+      const formData = new FormData();
+      formData.append("file", bulkFile);
+
+      const res = await fetch("/api/admin/records", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error ?? "Bulk import failed.");
+        return;
+      }
+      if (data.created?.length) {
+        setIssuedList(data.created);
+      }
+      const errCount = data.errors?.length ?? 0;
+      setFeedback(
+        `Imported ${data.imported} student(s). Validation errors: ${errCount}.`
+      );
+      setBulkFile(null);
+      router.refresh();
+    } finally {
+      setBulkBusy(false);
     }
-    const errCount = data.errors?.length ?? 0;
-    setFeedback(
-      `Imported ${data.imported} student(s). Validation errors: ${errCount}.`
-    );
-    router.refresh();
   }
 
   return (
@@ -343,12 +354,22 @@ export function AdminRecordsManager({
               <code>parent_name</code>, <code>parent_email</code>,{" "}
               <code>parent_phone</code>.
             </p>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={handleBulkImport}
-              className="mt-3 block w-full text-xs text-slate-700"
-            />
+            <form onSubmit={handleBulkImport} className="mt-3 space-y-3">
+              <input
+                type="file"
+                required
+                accept=".xlsx,.xls,.csv"
+                onChange={(e) => setBulkFile(e.target.files?.[0] ?? null)}
+                className="block w-full text-xs text-slate-700"
+              />
+              <button
+                type="submit"
+                disabled={bulkBusy || !bulkFile}
+                className="rounded-xl bg-brand-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-blue-700 disabled:opacity-60"
+              >
+                {bulkBusy ? "Uploading & Registering..." : "Upload & Register Students"}
+              </button>
+            </form>
           </section>
         </div>
       </div>

@@ -54,6 +54,11 @@ export function AdminAcademicsManager({
 
   const [annTitle, setAnnTitle] = useState("");
   const [annBody, setAnnBody] = useState("");
+  const [acadImportType, setAcadImportType] = useState<
+    "sections" | "classes" | "subjects" | "assignments"
+  >("classes");
+  const [acadFile, setAcadFile] = useState<File | null>(null);
+  const [acadBusy, setAcadBusy] = useState(false);
 
   async function postAction(body: Record<string, unknown>, msg: string) {
     setFeedback(null);
@@ -113,48 +118,59 @@ export function AdminAcademicsManager({
         <h2 className="text-lg font-bold text-brand-green-900">
           Bulk Import (Sections, Classes, Subjects &amp; Teacher Assignments)
         </h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
-          <div className="rounded-xl border bg-white p-3">
-            <p className="font-bold">1. Sections (Excel/CSV)</p>
-            <p className="mt-1 text-slate-600">Cols: slug, name, description</p>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => handleBulkImport("sections", e.target.files?.[0])}
-              className="mt-2 block w-full"
-            />
-          </div>
-          <div className="rounded-xl border bg-white p-3">
-            <p className="font-bold">2. Classes (Excel/CSV)</p>
-            <p className="mt-1 text-slate-600">Cols: section, name, level_order</p>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => handleBulkImport("classes", e.target.files?.[0])}
-              className="mt-2 block w-full"
-            />
-          </div>
-          <div className="rounded-xl border bg-white p-3">
-            <p className="font-bold">3. Subjects (Excel/CSV)</p>
-            <p className="mt-1 text-slate-600">Cols: section, name, code</p>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => handleBulkImport("subjects", e.target.files?.[0])}
-              className="mt-2 block w-full"
-            />
-          </div>
-          <div className="rounded-xl border bg-white p-3">
-            <p className="font-bold">4. Assignments (Excel/CSV)</p>
-            <p className="mt-1 text-slate-600">Cols: teacher_email, section, class</p>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => handleBulkImport("assignments", e.target.files?.[0])}
-              className="mt-2 block w-full"
-            />
-          </div>
-        </div>
+        <p className="mt-1 text-xs text-slate-600">
+          Columns: Sections (<code>slug, name, description</code>) · Classes (
+          <code>section, name, level_order</code>) · Subjects (
+          <code>section, name, code</code>) · Assignments (
+          <code>teacher_email, section, class</code>)
+        </p>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!acadFile) return;
+            setAcadBusy(true);
+            try {
+              await handleBulkImport(acadImportType, acadFile);
+              setAcadFile(null);
+            } finally {
+              setAcadBusy(false);
+            }
+          }}
+          className="mt-3 flex flex-wrap items-center gap-3 text-xs"
+        >
+          <select
+            value={acadImportType}
+            onChange={(e) =>
+              setAcadImportType(
+                e.target.value as
+                  | "sections"
+                  | "classes"
+                  | "subjects"
+                  | "assignments"
+              )
+            }
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="sections">1. Sections</option>
+            <option value="classes">2. Classes</option>
+            <option value="subjects">3. Subjects</option>
+            <option value="assignments">4. Teacher Assignments</option>
+          </select>
+          <input
+            type="file"
+            required
+            accept=".xlsx,.xls,.csv"
+            onChange={(e) => setAcadFile(e.target.files?.[0] ?? null)}
+            className="text-xs text-slate-700"
+          />
+          <button
+            type="submit"
+            disabled={acadBusy || !acadFile}
+            className="rounded-xl bg-brand-green-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-green-700 disabled:opacity-60"
+          >
+            {acadBusy ? "Uploading..." : "Upload & Import Excel/CSV"}
+          </button>
+        </form>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -319,48 +335,59 @@ export function AdminAcademicsManager({
         <h2 className="text-lg font-bold text-brand-green-900">
           Bulk Import (Sections, Classes, Subjects &amp; Teacher Assignments)
         </h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
-          <div className="rounded-xl border bg-white p-3">
-            <p className="font-bold">1. Sections (Excel/CSV)</p>
-            <p className="mt-1 text-slate-600">Cols: slug, name, description</p>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => handleBulkImport("sections", e.target.files?.[0])}
-              className="mt-2 block w-full"
-            />
-          </div>
-          <div className="rounded-xl border bg-white p-3">
-            <p className="font-bold">2. Classes (Excel/CSV)</p>
-            <p className="mt-1 text-slate-600">Cols: section, name, level_order</p>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => handleBulkImport("classes", e.target.files?.[0])}
-              className="mt-2 block w-full"
-            />
-          </div>
-          <div className="rounded-xl border bg-white p-3">
-            <p className="font-bold">3. Subjects (Excel/CSV)</p>
-            <p className="mt-1 text-slate-600">Cols: section, name, code</p>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => handleBulkImport("subjects", e.target.files?.[0])}
-              className="mt-2 block w-full"
-            />
-          </div>
-          <div className="rounded-xl border bg-white p-3">
-            <p className="font-bold">4. Assignments (Excel/CSV)</p>
-            <p className="mt-1 text-slate-600">Cols: teacher_email, section, class</p>
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => handleBulkImport("assignments", e.target.files?.[0])}
-              className="mt-2 block w-full"
-            />
-          </div>
-        </div>
+        <p className="mt-1 text-xs text-slate-600">
+          Columns: Sections (<code>slug, name, description</code>) · Classes (
+          <code>section, name, level_order</code>) · Subjects (
+          <code>section, name, code</code>) · Assignments (
+          <code>teacher_email, section, class</code>)
+        </p>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!acadFile) return;
+            setAcadBusy(true);
+            try {
+              await handleBulkImport(acadImportType, acadFile);
+              setAcadFile(null);
+            } finally {
+              setAcadBusy(false);
+            }
+          }}
+          className="mt-3 flex flex-wrap items-center gap-3 text-xs"
+        >
+          <select
+            value={acadImportType}
+            onChange={(e) =>
+              setAcadImportType(
+                e.target.value as
+                  | "sections"
+                  | "classes"
+                  | "subjects"
+                  | "assignments"
+              )
+            }
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="sections">1. Sections</option>
+            <option value="classes">2. Classes</option>
+            <option value="subjects">3. Subjects</option>
+            <option value="assignments">4. Teacher Assignments</option>
+          </select>
+          <input
+            type="file"
+            required
+            accept=".xlsx,.xls,.csv"
+            onChange={(e) => setAcadFile(e.target.files?.[0] ?? null)}
+            className="text-xs text-slate-700"
+          />
+          <button
+            type="submit"
+            disabled={acadBusy || !acadFile}
+            className="rounded-xl bg-brand-green-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-green-700 disabled:opacity-60"
+          >
+            {acadBusy ? "Uploading..." : "Upload & Import Excel/CSV"}
+          </button>
+        </form>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">

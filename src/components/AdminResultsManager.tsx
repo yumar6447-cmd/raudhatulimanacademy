@@ -46,6 +46,8 @@ export function AdminResultsManager({
   const [showPositions, setShowPositions] = useState(true);
   const [restrict, setRestrict] = useState(restrictUnpaidResults);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [scoreFile, setScoreFile] = useState<File | null>(null);
+  const [scoreBusy, setScoreBusy] = useState(false);
 
   async function postAdmin(body: Record<string, unknown>, msg: string) {
     setFeedback(null);
@@ -216,30 +218,43 @@ export function AdminResultsManager({
           <input
             type="file"
             accept=".xlsx,.xls,.csv"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              setFeedback("Importing scores...");
-              const fd = new FormData();
-              fd.append("file", file);
-              fd.append("section_id", bulkSectionId);
-              fd.append("class_id", bulkClassId);
-              const res = await fetch("/api/admin/results", {
-                method: "POST",
-                body: fd,
-              });
-              const data = await res.json();
-              setFeedback(
-                res.ok
-                  ? `Imported ${data.imported} score(s). Errors: ${
-                      data.errors?.length ?? 0
-                    }.`
-                  : data.error ?? "Bulk import failed."
-              );
-              router.refresh();
-            }}
+            onChange={(e) => setScoreFile(e.target.files?.[0] ?? null)}
             className="text-xs text-slate-700"
           />
+          <button
+            type="button"
+            disabled={scoreBusy || !scoreFile}
+            onClick={async () => {
+              if (!scoreFile) return;
+              setScoreBusy(true);
+              setFeedback("Importing scores...");
+              try {
+                const fd = new FormData();
+                fd.append("file", scoreFile);
+                fd.append("section_id", bulkSectionId);
+                fd.append("class_id", bulkClassId);
+                const res = await fetch("/api/admin/results", {
+                  method: "POST",
+                  body: fd,
+                });
+                const data = await res.json();
+                setFeedback(
+                  res.ok
+                    ? `Imported ${data.imported} score(s). Errors: ${
+                        data.errors?.length ?? 0
+                      }.`
+                    : data.error ?? "Bulk import failed."
+                );
+                setScoreFile(null);
+                router.refresh();
+              } finally {
+                setScoreBusy(false);
+              }
+            }}
+            className="rounded-xl bg-brand-green-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-green-700 disabled:opacity-60"
+          >
+            {scoreBusy ? "Uploading..." : "Upload & Import Scores"}
+          </button>
         </div>
       </section>
 

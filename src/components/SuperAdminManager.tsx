@@ -115,6 +115,9 @@ export function SuperAdminManager({
 
   // Bulk import role
   const [bulkRole, setBulkRole] = useState("student");
+  const [bulkFile, setBulkFile] = useState<File | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [busyReqId, setBusyReqId] = useState<string | null>(null);
 
   // Create Session
   const [sessionName, setSessionName] = useState("");
@@ -152,30 +155,39 @@ export function SuperAdminManager({
     return data;
   }
 
-  async function handleBulkImport(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFeedback("Importing accounts...");
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("default_role", bulkRole);
-
-    const res = await fetch("/api/admin/super", {
-      method: "POST",
-      body: formData,
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setFeedback(data.error ?? "Bulk import failed.");
+  async function handleBulkImport(e: React.FormEvent) {
+    e.preventDefault();
+    if (!bulkFile) {
+      setFeedback("Please select an Excel or CSV file first.");
       return;
     }
-    if (data.created?.length) {
-      setIssuedCredentials(data.created);
+    setBulkBusy(true);
+    setFeedback("Importing accounts...");
+    try {
+      const formData = new FormData();
+      formData.append("file", bulkFile);
+      formData.append("default_role", bulkRole);
+
+      const res = await fetch("/api/admin/super", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error ?? "Bulk import failed.");
+        return;
+      }
+      if (data.created?.length) {
+        setIssuedCredentials(data.created);
+      }
+      setFeedback(
+        `Imported ${data.imported} account(s). Errors: ${data.errors?.length ?? 0}.`
+      );
+      setBulkFile(null);
+      router.refresh();
+    } finally {
+      setBulkBusy(false);
     }
-    setFeedback(
-      `Imported ${data.imported} account(s). Errors: ${data.errors?.length ?? 0}.`
-    );
-    router.refresh();
   }
 
   return (
@@ -327,7 +339,10 @@ export function SuperAdminManager({
           <code>gender</code>. Missing emails &amp; passwords are
           auto-generated securely.
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
+        <form
+          onSubmit={handleBulkImport}
+          className="mt-3 flex flex-wrap items-center gap-3"
+        >
           <select
             value={bulkRole}
             onChange={(e) => setBulkRole(e.target.value)}
@@ -343,11 +358,19 @@ export function SuperAdminManager({
           </select>
           <input
             type="file"
+            required
             accept=".xlsx,.xls,.csv"
-            onChange={handleBulkImport}
+            onChange={(e) => setBulkFile(e.target.files?.[0] ?? null)}
             className="text-xs text-slate-700"
           />
-        </div>
+          <button
+            type="submit"
+            disabled={bulkBusy || !bulkFile}
+            className="rounded-xl bg-brand-green-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-green-700 disabled:opacity-60"
+          >
+            {bulkBusy ? "Uploading & Registering..." : "Upload & Register Accounts"}
+          </button>
+        </form>
       </section>
 
       {/* Separate Account Lists by Role (Never Mixed) */}
@@ -566,35 +589,47 @@ export function SuperAdminManager({
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        postSuper(
-                          {
-                            action: "review_registration_request",
-                            request_id: req.id,
-                            decision: "approved",
-                            full_name: req.full_name,
-                            role: req.requested_role,
-                          },
-                          "Registration approved and account activated."
-                        )
-                      }
-                      className="rounded bg-brand-green-600 px-2.5 py-1 text-white"
+                      disabled={busyReqId === req.id}
+                      onClick={async () => {
+                        setBusyReqId(req.id);
+                        try {
+                          await postSuper(
+                            {
+                              action: "review_registration_request",
+                              request_id: req.id,
+                              decision: "approved",
+                              full_name: req.full_name,
+                              role: req.requested_role,
+                            },
+                            `Approved ${req.full_name} (${req.requested_role}).`
+                          );
+                        } finally {
+                          setBusyReqId(null);
+                        }
+                      }}
+                      className="rounded bg-brand-green-600 px-2.5 py-1 text-white disabled:opacity-60"
                     >
-                      Approve
+                      {busyReqId === req.id ? "Approving..." : "Approve"}
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        postSuper(
-                          {
-                            action: "review_registration_request",
-                            request_id: req.id,
-                            decision: "rejected",
-                          },
-                          "Registration rejected."
-                        )
-                      }
-                      className="rounded border border-red-200 px-2.5 py-1 text-red-700"
+                      disabled={busyReqId === req.id}
+                      onClick={async () => {
+                        setBusyReqId(req.id);
+                        try {
+                          await postSuper(
+                            {
+                              action: "review_registration_request",
+                              request_id: req.id,
+                              decision: "rejected",
+                            },
+                            "Registration rejected."
+                          );
+                        } finally {
+                          setBusyReqId(null);
+                        }
+                      }}
+                      className="rounded border border-red-200 px-2.5 py-1 text-red-700 disabled:opacity-60"
                     >
                       Reject
                     </button>
