@@ -21,7 +21,7 @@ export default async function ReportCardPage({
 
   const supabase = await createClient();
 
-  const [{ data: student }, { data: results }, { data: tahfizLogs }, { data: unpaidInv }] =
+  const [{ data: student }, { data: results }, { data: tahfizLogs }, { data: unpaidInv }, { data: reportSheets }] =
     await Promise.all([
       supabase
         .from("students")
@@ -49,6 +49,11 @@ export default async function ReportCardPage({
         .eq("student_id", studentId)
         .in("status", ["issued", "partial"])
         .limit(1),
+      supabase
+        .from("student_report_sheets")
+        .select("id, title, image_url, created_at")
+        .eq("student_id", studentId)
+        .order("created_at", { ascending: false }),
     ]);
 
   if (!student) notFound();
@@ -186,6 +191,29 @@ export default async function ReportCardPage({
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+
+        {reportSheets && reportSheets.length > 0 && (
+          <section className="mt-8 border-t border-slate-200 pt-5">
+            <h2 className="text-sm font-bold text-brand-blue-900">
+              Uploaded Score &amp; Report Sheets
+            </h2>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              {reportSheets.map((rs) => (
+                <figure key={rs.id} className="rounded-xl border border-slate-200 p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={rs.image_url}
+                    alt={rs.title}
+                    className="w-full rounded-lg object-contain"
+                  />
+                  <figcaption className="mt-1.5 text-xs font-medium text-slate-700">
+                    {rs.title}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
           </section>
         )}
       </div>

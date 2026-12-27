@@ -67,5 +67,59 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === "edit_vacancy") {
+    const parsed = z
+      .object({
+        vacancy_id: z.string().uuid(),
+        title: z.string().min(2).max(150),
+        department: z.string().min(2).max(100),
+        description: z.string().min(5).max(2000),
+        is_open: z.boolean().default(true),
+      })
+      .safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid vacancy." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("staff_vacancies")
+      .update({
+        title: parsed.data.title,
+        department: parsed.data.department,
+        description: parsed.data.description,
+        is_open: parsed.data.is_open,
+      })
+      .eq("id", parsed.data.vacancy_id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "delete_vacancy") {
+    const parsed = z.object({ vacancy_id: z.string().uuid() }).safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid vacancy." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("staff_vacancies")
+      .delete()
+      .eq("id", parsed.data.vacancy_id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "delete_application") {
+    const parsed = z
+      .object({ application_id: z.string().uuid() })
+      .safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid application." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("vacancy_applications")
+      .delete()
+      .eq("id", parsed.data.application_id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
   return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
 }

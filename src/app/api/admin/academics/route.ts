@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import * as XLSX from "xlsx";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { getCurrentUserContext } from "@/lib/auth/roles";
 
@@ -16,9 +17,124 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
+  const supabase = await createClient();
+  const contentType = request.headers.get("content-type") ?? "";
+
+  if (contentType.includes("multipart/form-data")) {
+    const formData = await request.formData();
+    const file = formData.get("file");
+    const importType = String(formData.get("import_type") ?? "");
+    if (!(file instanceof File)) {
+      return NextResponse.json({ error: "No file uploaded." }, { status: 400 });
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const workbook = XLSX.read(buffer, { type: "buffer" });
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+      workbook.Sheets[workbook.SheetNames[0]]
+    );
+
+    const [{ data: sections }, { data: classes }, { data: session }, { data: term }] =
+      await Promise.all([
+        supabase.from("sections").select("id, slug, name"),
+        supabase.from("classes").select("id, name, section_id"),
+        supabase
+          .from("academic_sessions")
+          .select("id")
+          .eq("is_current", true)
+          .maybeSingle(),
+        supabase.from("terms").select("id").eq("is_current", true).maybeSingle(),
+      ]);
+
+    const secByKey = new Map<string, string>();
+    for (const s of sections ?? []) {
+      secByKey.set(s.slug.toLowerCase(), s.id);
+      secByKey.set(s.name.toLowerCase(), s.id);
+    }
+
+    let imported = 0;
+    const errors: Array<{ row: number; error: string }> = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      try {
+        if (importType === "sections") {
+          const slug = String(r.slug ?? "").trim().toLowerCase();
+          const name = String(r.name ?? "").trim();
+          if (!slug || !name) throw new Error("Requires slug and name");
+          const { error } = await supabase
+            .from("sections")
+            .update({ name, description: String(r.description ?? "") || null })
+            .eq("slug", slug);
+          if (error) throw new Error(error.message);
+          imported += 1;
+        } else if (importType === "classes") {
+          const secKey = String(r.section ?? "").trim().toLowerCase();
+          const secId = secByKey.get(secKey);
+          const name = String(r.name ?? "").trim();
+          if (!secId || !name) throw new Error("Requires valid section and name");
+          const { error } = await supabase.from("classes").upsert(
+            {
+              section_id: secId,
+              name,
+              level_order: Number(r.level_order ?? 1),
+            },
+            { onConflict: "section_id,name" }
+          );
+          if (error) throw new Error(error.message);
+          imported += 1;
+        } else if (importType === "subjects") {
+          const secKey = String(r.section ?? "").trim().toLowerCase();
+          const secId = secByKey.get(secKey);
+          const name = String(r.name ?? "").trim();
+          if (!secId || !name) throw new Error("Requires valid section and name");
+          const { error } = await supabase.from("subjects").insert({
+            section_id: secId,
+            name,
+            code: r.code ? String(r.code).trim() : null,
+            is_compulsory: String(r.is_compulsory ?? "true").toLowerCase() !== "false",
+          });
+          if (error) throw new Error(error.message);
+          imported += 1;
+        } else if (importType === "assignments") {
+          if (!session || !term) throw new Error("No active session/term");
+          const teacherEmail = String(r.teacher_email ?? "").trim().toLowerCase();
+          const secId = secByKey.get(String(r.section ?? "").trim().toLowerCase());
+          const className = String(r.class ?? "").trim().toLowerCase();
+          const cls = (classes ?? []).find(
+            (c) => c.section_id === secId && c.name.toLowerCase() === className
+          );
+          const { data: prof } = await supabase
+            .from("profiles")
+            .select("id")
+            .eq("email", teacherEmail)
+            .maybeSingle();
+          if (!prof || !secId || !cls) {
+            throw new Error("Requires valid teacher_email, section, and class");
+          }
+          const { error } = await supabase.from("teacher_assignments").insert({
+            teacher_id: prof.id,
+            section_id: secId,
+            class_id: cls.id,
+            session_id: session.id,
+            term_id: term.id,
+          });
+          if (error) throw new Error(error.message);
+          imported += 1;
+        }
+      } catch (err) {
+        errors.push({
+          row: i + 2,
+          error: err instanceof Error ? err.message : "Failed",
+        });
+      }
+    }
+
+    return NextResponse.json({ ok: true, imported, errors });
+  }
+
   const body = await request.json().catch(() => null);
   const action = body?.action;
-  const supabase = await createClient();
 
   if (action === "add_class") {
     const parsed = z

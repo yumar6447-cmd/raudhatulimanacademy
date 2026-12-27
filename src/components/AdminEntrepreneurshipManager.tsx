@@ -40,6 +40,10 @@ export function AdminEntrepreneurshipManager({
   const [schedule, setSchedule] = useState("");
   const [assignCourse, setAssignCourse] = useState(courses[0]?.id ?? "");
   const [assignFac, setAssignFac] = useState(facilitators[0]?.id ?? "");
+  const [editCourseId, setEditCourseId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editFee, setEditFee] = useState("5000");
+  const [editSchedule, setEditSchedule] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
 
   async function postEnt(body: Record<string, unknown>, msg: string) {
@@ -207,25 +211,108 @@ export function AdminEntrepreneurshipManager({
                 <strong>{c.title}</strong> — ₦
                 {(c.fee_kobo / 100).toLocaleString()} ({c.is_active ? "Active" : "Inactive"})
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  postEnt(
-                    {
-                      action: "toggle_course",
-                      course_id: c.id,
-                      is_active: !c.is_active,
-                    },
-                    "Course status updated."
-                  )
-                }
-                className="rounded-lg border px-3 py-1 text-xs"
-              >
-                {c.is_active ? "Deactivate" : "Activate"}
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditCourseId(c.id);
+                    setEditTitle(c.title);
+                    setEditFee(String(c.fee_kobo / 100));
+                    setEditSchedule(c.schedule ?? "");
+                  }}
+                  className="rounded-lg border border-brand-blue-200 px-3 py-1 text-xs text-brand-blue-800"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    postEnt(
+                      {
+                        action: "toggle_course",
+                        course_id: c.id,
+                        is_active: !c.is_active,
+                      },
+                      "Course status updated."
+                    )
+                  }
+                  className="rounded-lg border px-3 py-1 text-xs"
+                >
+                  {c.is_active ? "Deactivate" : "Activate"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    postEnt(
+                      { action: "delete_course", course_id: c.id },
+                      "Course removed."
+                    )
+                  }
+                  className="rounded-lg border border-red-200 px-3 py-1 text-xs text-red-700"
+                >
+                  Remove
+                </button>
+              </div>
             </li>
           ))}
         </ul>
+        {editCourseId && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              postEnt(
+                {
+                  action: "edit_course",
+                  course_id: editCourseId,
+                  title: editTitle,
+                  fee_naira: editFee,
+                  schedule: editSchedule,
+                },
+                "Course updated."
+              );
+              setEditCourseId(null);
+            }}
+            className="mt-4 grid gap-3 rounded-xl border border-brand-blue-200 bg-brand-blue-50/40 p-4 sm:grid-cols-3"
+          >
+            <input
+              type="text"
+              required
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="rounded-xl border bg-white px-3 py-1.5 text-xs"
+            />
+            <input
+              type="number"
+              required
+              min={0}
+              value={editFee}
+              onChange={(e) => setEditFee(e.target.value)}
+              className="rounded-xl border bg-white px-3 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              value={editSchedule}
+              onChange={(e) => setEditSchedule(e.target.value)}
+              placeholder="Schedule"
+              className="rounded-xl border bg-white px-3 py-1.5 text-xs"
+            />
+            <div className="flex gap-2 sm:col-span-3">
+              <button
+                type="submit"
+                className="rounded-xl bg-brand-blue-600 px-4 py-1.5 text-xs font-semibold text-white"
+              >
+                Save Course
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditCourseId(null)}
+                className="rounded-xl border bg-white px-4 py-1.5 text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
       </section>
 
       {/* Enrollments, Certificates & Refunds */}

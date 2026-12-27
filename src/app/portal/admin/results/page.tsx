@@ -13,9 +13,10 @@ export default async function AdminResultsPage() {
   ]);
 
   const supabase = await createClient();
-  const [{ data: sections }, { data: session }, { data: rawResults }] =
+  const [{ data: sections }, { data: classes }, { data: session }, { data: rawResults }] =
     await Promise.all([
       supabase.from("sections").select("id, name").order("name"),
+      supabase.from("classes").select("id, name, section_id").order("level_order"),
       supabase
         .from("academic_sessions")
         .select("id")
@@ -71,6 +72,7 @@ export default async function AdminResultsPage() {
 
       <AdminResultsManager
         sections={sections ?? []}
+        classes={classes ?? []}
         currentSessionId={session?.id ?? null}
         restrictUnpaidResults={settings.restrict_unpaid_results}
         results={results}

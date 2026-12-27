@@ -71,6 +71,32 @@ export function AdminAcademicsManager({
     router.refresh();
   }
 
+  async function handleBulkImport(
+    importType: "sections" | "classes" | "subjects" | "assignments",
+    file: File | undefined
+  ) {
+    if (!file) return;
+    setFeedback(`Importing ${importType}...`);
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("import_type", importType);
+    const res = await fetch("/api/admin/academics", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setFeedback(data.error ?? "Bulk import failed.");
+      return;
+    }
+    setFeedback(
+      `Imported ${data.imported} ${importType} row(s). Errors: ${
+        data.errors?.length ?? 0
+      }.`
+    );
+    router.refresh();
+  }
+
   return (
     <div className="space-y-8">
       {feedback && (
@@ -81,6 +107,55 @@ export function AdminAcademicsManager({
           {feedback}
         </div>
       )}
+
+      {/* Bulk Import Sections, Classes, Subjects, Assignments */}
+      <section className="rounded-2xl border border-brand-green-200 bg-brand-green-50/40 p-6 shadow-sm">
+        <h2 className="text-lg font-bold text-brand-green-900">
+          Bulk Import (Sections, Classes, Subjects &amp; Teacher Assignments)
+        </h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+          <div className="rounded-xl border bg-white p-3">
+            <p className="font-bold">1. Sections (Excel/CSV)</p>
+            <p className="mt-1 text-slate-600">Cols: slug, name, description</p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={(e) => handleBulkImport("sections", e.target.files?.[0])}
+              className="mt-2 block w-full"
+            />
+          </div>
+          <div className="rounded-xl border bg-white p-3">
+            <p className="font-bold">2. Classes (Excel/CSV)</p>
+            <p className="mt-1 text-slate-600">Cols: section, name, level_order</p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={(e) => handleBulkImport("classes", e.target.files?.[0])}
+              className="mt-2 block w-full"
+            />
+          </div>
+          <div className="rounded-xl border bg-white p-3">
+            <p className="font-bold">3. Subjects (Excel/CSV)</p>
+            <p className="mt-1 text-slate-600">Cols: section, name, code</p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={(e) => handleBulkImport("subjects", e.target.files?.[0])}
+              className="mt-2 block w-full"
+            />
+          </div>
+          <div className="rounded-xl border bg-white p-3">
+            <p className="font-bold">4. Assignments (Excel/CSV)</p>
+            <p className="mt-1 text-slate-600">Cols: teacher_email, section, class</p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={(e) => handleBulkImport("assignments", e.target.files?.[0])}
+              className="mt-2 block w-full"
+            />
+          </div>
+        </div>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
@@ -239,6 +314,55 @@ export function AdminAcademicsManager({
       </section>
 
       {/* Announcements & Leave Requests */}
+      {/* Bulk Import Sections, Classes, Subjects, Assignments */}
+      <section className="rounded-2xl border border-brand-green-200 bg-brand-green-50/40 p-6 shadow-sm">
+        <h2 className="text-lg font-bold text-brand-green-900">
+          Bulk Import (Sections, Classes, Subjects &amp; Teacher Assignments)
+        </h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+          <div className="rounded-xl border bg-white p-3">
+            <p className="font-bold">1. Sections (Excel/CSV)</p>
+            <p className="mt-1 text-slate-600">Cols: slug, name, description</p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={(e) => handleBulkImport("sections", e.target.files?.[0])}
+              className="mt-2 block w-full"
+            />
+          </div>
+          <div className="rounded-xl border bg-white p-3">
+            <p className="font-bold">2. Classes (Excel/CSV)</p>
+            <p className="mt-1 text-slate-600">Cols: section, name, level_order</p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={(e) => handleBulkImport("classes", e.target.files?.[0])}
+              className="mt-2 block w-full"
+            />
+          </div>
+          <div className="rounded-xl border bg-white p-3">
+            <p className="font-bold">3. Subjects (Excel/CSV)</p>
+            <p className="mt-1 text-slate-600">Cols: section, name, code</p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={(e) => handleBulkImport("subjects", e.target.files?.[0])}
+              className="mt-2 block w-full"
+            />
+          </div>
+          <div className="rounded-xl border bg-white p-3">
+            <p className="font-bold">4. Assignments (Excel/CSV)</p>
+            <p className="mt-1 text-slate-600">Cols: teacher_email, section, class</p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={(e) => handleBulkImport("assignments", e.target.files?.[0])}
+              className="mt-2 block w-full"
+            />
+          </div>
+        </div>
+      </section>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-bold text-brand-blue-900">

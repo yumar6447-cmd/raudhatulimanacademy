@@ -8,6 +8,12 @@ interface Section {
   name: string;
 }
 
+interface ClassOption {
+  id: string;
+  name: string;
+  section_id: string;
+}
+
 interface ResultRow {
   id: string;
   studentName: string;
@@ -19,17 +25,21 @@ interface ResultRow {
 
 export function AdminResultsManager({
   sections,
+  classes,
   currentSessionId,
   restrictUnpaidResults,
   results,
 }: {
   sections: Section[];
+  classes: ClassOption[];
   currentSessionId: string | null;
   restrictUnpaidResults: boolean;
   results: ResultRow[];
 }) {
   const router = useRouter();
   const [sectionId, setSectionId] = useState(sections[0]?.id ?? "");
+  const [bulkSectionId, setBulkSectionId] = useState(sections[0]?.id ?? "");
+  const [bulkClassId, setBulkClassId] = useState(classes[0]?.id ?? "");
   const [ca1, setCa1] = useState(20);
   const [ca2, setCa2] = useState(20);
   const [exam, setExam] = useState(60);
@@ -166,6 +176,71 @@ export function AdminResultsManager({
           </label>
         </section>
       )}
+
+      {/* Bulk Import Scores (First Term, Second Term, Examination) */}
+      <section className="rounded-2xl border border-brand-green-200 bg-brand-green-50/40 p-6 shadow-sm">
+        <h2 className="text-lg font-bold text-brand-green-900">
+          Bulk Import Scores (First Term, Second Term &amp; Examination)
+        </h2>
+        <p className="mt-1 text-xs text-slate-600">
+          Excel/CSV columns: <code>admission_number</code>,{" "}
+          <code>subject</code>, <code>first_term</code>,{" "}
+          <code>second_term</code>, <code>exam</code>.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <select
+            value={bulkSectionId}
+            onChange={(e) => setBulkSectionId(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            {sections.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={bulkClassId}
+            onChange={(e) => setBulkClassId(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            {classes
+              .filter((c) => c.section_id === bulkSectionId)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+          <input
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              setFeedback("Importing scores...");
+              const fd = new FormData();
+              fd.append("file", file);
+              fd.append("section_id", bulkSectionId);
+              fd.append("class_id", bulkClassId);
+              const res = await fetch("/api/admin/results", {
+                method: "POST",
+                body: fd,
+              });
+              const data = await res.json();
+              setFeedback(
+                res.ok
+                  ? `Imported ${data.imported} score(s). Errors: ${
+                      data.errors?.length ?? 0
+                    }.`
+                  : data.error ?? "Bulk import failed."
+              );
+              router.refresh();
+            }}
+            className="text-xs text-slate-700"
+          />
+        </div>
+      </section>
 
       {/* Result Approval & Publishing Queue */}
       <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">

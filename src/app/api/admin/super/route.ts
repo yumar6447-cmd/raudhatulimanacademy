@@ -1,8 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import * as XLSX from "xlsx";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentUserContext } from "@/lib/auth/roles";
+import { getCurrentUserContext, type UserRole } from "@/lib/auth/roles";
+import { provisionRoleAccount } from "@/lib/registration/create-accounts";
+import {
+  generateSchoolEmail,
+  generateStrongPassword,
+} from "@/lib/auth/credentials";
+
+const ROLES_ENUM = z.enum([
+  "admin",
+  "bursar",
+  "teacher",
+  "staff",
+  "facilitator",
+  "parent",
+  "student",
+]);
 
 export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -17,25 +33,105 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
+  const admin = createAdminClient();
+  const contentType = request.headers.get("content-type") ?? "";
+
+  // Bulk Import Accounts for ANY Role (Excel / CSV)
+  if (contentType.includes("multipart/form-data")) {
+    const formData = await request.formData();
+    const file = formData.get("file");
+    const defaultRoleRaw = formData.get("default_role");
+    if (!(file instanceof File)) {
+      return NextResponse.json({ error: "No file uploaded." }, { status: 400 });
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const workbook = XLSX.read(buffer, { type: "buffer" });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+
+    const created: Array<{
+      full_name: string;
+      role: string;
+      email: string;
+      password: string;
+      admissionNumber?: string;
+    }> = [];
+    const errors: Array<{ row: number; error: string }> = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const fullName = String(r.full_name ?? r.name ?? "").trim();
+      const rawRole = String(r.role ?? defaultRoleRaw ?? "student")
+        .trim()
+        .toLowerCase();
+      const parsedRole = ROLES_ENUM.safeParse(rawRole);
+
+      if (fullName.length < 2 || !parsedRole.success) {
+        errors.push({
+          row: i + 2,
+          error: "Requires valid full_name and role.",
+        });
+        continue;
+      }
+
+      const email = r.email
+        ? String(r.email).trim().toLowerCase()
+        : generateSchoolEmail(fullName, parsedRole.data);
+      const password = r.password
+        ? String(r.password).trim()
+        : generateStrongPassword();
+      const phone = r.phone ? String(r.phone).trim() : undefined;
+      const gender =
+        String(r.gender ?? "male").toLowerCase() === "female"
+          ? "female"
+          : "male";
+
+      try {
+        const res = await provisionRoleAccount({
+          full_name: fullName,
+          email,
+          password,
+          phone,
+          role: parsedRole.data,
+          gender,
+          actorId: user.id,
+        });
+        created.push({
+          full_name: fullName,
+          role: parsedRole.data,
+          email: res.email,
+          password: res.password,
+          admissionNumber: res.admissionNumber,
+        });
+      } catch (err) {
+        errors.push({
+          row: i + 2,
+          error: err instanceof Error ? err.message : "Failed",
+        });
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      imported: created.length,
+      created,
+      errors,
+    });
+  }
+
   const body = await request.json().catch(() => null);
   const action = body?.action;
-  const admin = createAdminClient();
 
   if (action === "create_login") {
     const parsed = z
       .object({
         full_name: z.string().min(2).max(150),
-        email: z.string().email(),
-        password: z.string().min(6).max(128),
-        role: z.enum([
-          "admin",
-          "bursar",
-          "teacher",
-          "staff",
-          "facilitator",
-          "parent",
-          "student",
-        ]),
+        email: z.string().email().optional().or(z.literal("")),
+        password: z.string().min(6).max(128).optional().or(z.literal("")),
+        phone: z.string().max(40).optional(),
+        gender: z.enum(["male", "female"]).optional(),
+        role: ROLES_ENUM,
       })
       .safeParse(body);
 
@@ -46,56 +142,36 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: authUser, error: authErr } =
-      await admin.auth.admin.createUser({
-        email: parsed.data.email.trim().toLowerCase(),
-        password: parsed.data.password,
-        email_confirm: true,
+    try {
+      const res = await provisionRoleAccount({
+        full_name: parsed.data.full_name,
+        email: parsed.data.email || undefined,
+        password: parsed.data.password || undefined,
+        phone: parsed.data.phone,
+        role: parsed.data.role,
+        gender: parsed.data.gender,
+        actorId: user.id,
       });
-
-    if (authErr || !authUser.user) {
+      return NextResponse.json({ ok: true, credentials: res });
+    } catch (err) {
       return NextResponse.json(
-        { error: authErr?.message ?? "Could not create login." },
+        { error: err instanceof Error ? err.message : "Failed." },
         { status: 500 }
       );
     }
-
-    const { error: pErr } = await admin.from("profiles").insert({
-      id: authUser.user.id,
-      full_name: parsed.data.full_name,
-      email: parsed.data.email.trim().toLowerCase(),
-      role: parsed.data.role,
-      status: "active",
-    });
-
-    if (pErr) return NextResponse.json({ error: pErr.message }, { status: 500 });
-
-    await admin.from("audit_logs").insert({
-      actor_id: user.id,
-      action: "super_admin_create_login",
-      table_name: "profiles",
-      record_id: authUser.user.id,
-      new_data: { email: parsed.data.email, role: parsed.data.role },
-    });
-
-    return NextResponse.json({ ok: true });
   }
 
   if (action === "update_login") {
     const parsed = z
       .object({
         user_id: z.string().uuid(),
-        role: z.enum([
-          "admin",
-          "bursar",
-          "teacher",
-          "staff",
-          "facilitator",
-          "parent",
-          "student",
-        ]),
+        full_name: z.string().min(2).max(150).optional(),
+        email: z.string().email().optional(),
+        phone: z.string().max(40).optional(),
+        role: ROLES_ENUM,
         status: z.enum(["active", "suspended", "archived"]),
-        new_password: z.string().min(6).optional(),
+        new_password: z.string().min(6).optional().or(z.literal("")),
+        generate_new_password: z.boolean().optional(),
       })
       .safeParse(body);
 
@@ -103,18 +179,37 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid update." }, { status: 400 });
     }
 
-    await admin
-      .from("profiles")
-      .update({ role: parsed.data.role, status: parsed.data.status })
-      .eq("id", parsed.data.user_id);
+    const updateProfile: Record<string, unknown> = {
+      role: parsed.data.role,
+      status: parsed.data.status,
+    };
+    if (parsed.data.full_name) updateProfile.full_name = parsed.data.full_name;
+    if (parsed.data.email)
+      updateProfile.email = parsed.data.email.trim().toLowerCase();
+    if (parsed.data.phone !== undefined) updateProfile.phone = parsed.data.phone;
 
-    if (parsed.data.new_password) {
-      await admin.auth.admin.updateUserById(parsed.data.user_id, {
-        password: parsed.data.new_password,
-      });
+    await admin.from("profiles").update(updateProfile).eq("id", parsed.data.user_id);
+
+    let generatedPassword: string | null = null;
+    const passwordToSet = parsed.data.generate_new_password
+      ? (generatedPassword = generateStrongPassword())
+      : parsed.data.new_password || undefined;
+
+    const authUpdate: { email?: string; password?: string } = {};
+    if (parsed.data.email) authUpdate.email = parsed.data.email.trim().toLowerCase();
+    if (passwordToSet) authUpdate.password = passwordToSet;
+
+    if (Object.keys(authUpdate).length > 0) {
+      const { error: authUpdErr } = await admin.auth.admin.updateUserById(
+        parsed.data.user_id,
+        authUpdate
+      );
+      if (authUpdErr) {
+        return NextResponse.json({ error: authUpdErr.message }, { status: 500 });
+      }
     }
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, generatedPassword });
   }
 
   if (action === "delete_login") {
@@ -126,8 +221,76 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await admin.auth.admin.deleteUser(parsed.data.user_id);
+    const { error } = await admin.auth.admin.deleteUser(parsed.data.user_id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
+  }
+
+  if (action === "review_registration_request") {
+    const parsed = z
+      .object({
+        request_id: z.string().uuid(),
+        decision: z.enum(["approved", "rejected"]),
+      })
+      .safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+    }
+
+    const { data: reqRow } = await admin
+      .from("account_registration_requests")
+      .select("*")
+      .eq("id", parsed.data.request_id)
+      .single();
+
+    if (!reqRow || reqRow.status !== "pending") {
+      return NextResponse.json(
+        { error: "Registration request not found or already reviewed." },
+        { status: 400 }
+      );
+    }
+
+    if (parsed.data.decision === "rejected") {
+      await admin
+        .from("account_registration_requests")
+        .update({
+          status: "rejected",
+          reviewed_by: user.id,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("id", reqRow.id);
+      return NextResponse.json({ ok: true });
+    }
+
+    const extra = (reqRow.extra_data as Record<string, string>) ?? {};
+    try {
+      const creds = await provisionRoleAccount({
+        full_name: reqRow.full_name,
+        email: reqRow.email,
+        password: extra.initial_password || undefined,
+        phone: reqRow.phone ?? undefined,
+        role: reqRow.requested_role as UserRole,
+        gender: (reqRow.gender as "male" | "female") ?? "male",
+        actorId: user.id,
+      });
+
+      await admin
+        .from("account_registration_requests")
+        .update({
+          status: "approved",
+          reviewed_by: user.id,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("id", reqRow.id);
+
+      return NextResponse.json({ ok: true, credentials: creds });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Approval failed." },
+        { status: 500 }
+      );
+    }
   }
 
   if (action === "upsert_section") {

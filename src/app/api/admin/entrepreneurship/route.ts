@@ -63,6 +63,45 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === "edit_course") {
+    const parsed = z
+      .object({
+        course_id: z.string().uuid(),
+        title: z.string().min(2).max(120),
+        description: z.string().max(500).optional(),
+        fee_naira: z.coerce.number().min(0),
+        schedule: z.string().max(160).optional(),
+      })
+      .safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid course fields." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("entrepreneurship_courses")
+      .update({
+        title: parsed.data.title,
+        description: parsed.data.description ?? null,
+        fee_kobo: Math.round(parsed.data.fee_naira * 100),
+        schedule: parsed.data.schedule ?? null,
+      })
+      .eq("id", parsed.data.course_id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "delete_course") {
+    const parsed = z.object({ course_id: z.string().uuid() }).safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid course." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("entrepreneurship_courses")
+      .delete()
+      .eq("id", parsed.data.course_id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
   if (action === "assign_facilitator") {
     const parsed = z
       .object({

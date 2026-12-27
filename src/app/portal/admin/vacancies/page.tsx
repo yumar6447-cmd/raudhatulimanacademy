@@ -13,12 +13,18 @@ export default async function AdminVacanciesPage() {
   ]);
 
   const supabase = await createClient();
-  const { data: rawApps } = await supabase
-    .from("vacancy_applications")
-    .select(
-      "id, applicant_name, email, phone, status, staff_vacancies(title)"
-    )
-    .order("created_at", { ascending: false });
+  const [{ data: vacancies }, { data: rawApps }] = await Promise.all([
+    supabase
+      .from("staff_vacancies")
+      .select("id, title, department, description, is_open")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("vacancy_applications")
+      .select(
+        "id, applicant_name, email, phone, status, staff_vacancies(title)"
+      )
+      .order("created_at", { ascending: false }),
+  ]);
 
   const applications = (rawApps ?? []).map((a) => ({
     id: a.id,
@@ -56,7 +62,10 @@ export default async function AdminVacanciesPage() {
         </Link>
       </div>
 
-      <AdminVacanciesManager applications={applications} />
+      <AdminVacanciesManager
+        vacancies={vacancies ?? []}
+        applications={applications}
+      />
     </PortalShell>
   );
 }

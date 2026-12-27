@@ -3,6 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+interface VacancyRow {
+  id: string;
+  title: string;
+  department: string;
+  description: string;
+  is_open: boolean;
+}
+
 interface ApplicationRow {
   id: string;
   applicant_name: string;
@@ -13,8 +21,10 @@ interface ApplicationRow {
 }
 
 export function AdminVacanciesManager({
+  vacancies,
   applications,
 }: {
+  vacancies: VacancyRow[];
   applications: ApplicationRow[];
 }) {
   const router = useRouter();
@@ -22,6 +32,10 @@ export function AdminVacanciesManager({
   const [department, setDepartment] = useState("");
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
+  const [editVacId, setEditVacId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDept, setEditDept] = useState("");
+  const [editDesc, setEditDesc] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
 
   async function postVacancy(body: Record<string, unknown>, msg: string) {
@@ -118,6 +132,112 @@ export function AdminVacanciesManager({
 
       <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-bold text-brand-blue-900">
+          Published Vacancies (Edit / Remove)
+        </h2>
+        {vacancies.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">No vacancies yet.</p>
+        ) : (
+          <ul className="mt-4 divide-y divide-slate-100 text-xs">
+            {vacancies.map((v) => (
+              <li
+                key={v.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+              >
+                <span>
+                  <strong>{v.title}</strong> ({v.department}) ·{" "}
+                  {v.is_open ? "Open" : "Closed"}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditVacId(v.id);
+                      setEditTitle(v.title);
+                      setEditDept(v.department);
+                      setEditDesc(v.description);
+                    }}
+                    className="rounded border border-brand-blue-200 px-2.5 py-1 text-brand-blue-800"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      postVacancy(
+                        { action: "delete_vacancy", vacancy_id: v.id },
+                        "Vacancy removed."
+                      )
+                    }
+                    className="rounded border border-red-200 px-2.5 py-1 text-red-700"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {editVacId && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              postVacancy(
+                {
+                  action: "edit_vacancy",
+                  vacancy_id: editVacId,
+                  title: editTitle,
+                  department: editDept,
+                  description: editDesc,
+                  is_open: true,
+                },
+                "Vacancy updated."
+              );
+              setEditVacId(null);
+            }}
+            className="mt-4 space-y-2 rounded-xl border border-brand-blue-200 bg-brand-blue-50/40 p-4"
+          >
+            <input
+              type="text"
+              required
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="w-full rounded-xl border bg-white px-3 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              required
+              value={editDept}
+              onChange={(e) => setEditDept(e.target.value)}
+              className="w-full rounded-xl border bg-white px-3 py-1.5 text-xs"
+            />
+            <textarea
+              required
+              rows={2}
+              value={editDesc}
+              onChange={(e) => setEditDesc(e.target.value)}
+              className="w-full rounded-xl border bg-white px-3 py-1.5 text-xs"
+            />
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                className="rounded-xl bg-brand-blue-600 px-4 py-1.5 text-xs font-semibold text-white"
+              >
+                Save Vacancy
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditVacId(null)}
+                className="rounded-xl border bg-white px-4 py-1.5 text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-bold text-brand-blue-900">
           Vacancy Applicants
         </h2>
         {applications.length === 0 ? (
@@ -160,6 +280,18 @@ export function AdminVacanciesManager({
                       {st}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      postVacancy(
+                        { action: "delete_application", application_id: app.id },
+                        "Application removed."
+                      )
+                    }
+                    className="rounded border border-red-200 px-2.5 py-1 text-red-700 hover:bg-red-50"
+                  >
+                    Remove
+                  </button>
                 </div>
               </li>
             ))}

@@ -13,22 +13,31 @@ export default async function SuperAdminPage() {
   ]);
 
   const supabase = await createClient();
-  const [{ data: profiles }, { data: sections }, { data: sessions }] =
-    await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, full_name, email, role, status")
-        .order("created_at", { ascending: false })
-        .limit(100),
-      supabase
-        .from("sections")
-        .select("id, slug, name, description, is_active")
-        .order("name"),
-      supabase
-        .from("academic_sessions")
-        .select("id, name, is_current")
-        .order("created_at", { ascending: false }),
-    ]);
+  const [
+    { data: profiles },
+    { data: sections },
+    { data: sessions },
+    { data: regRequests },
+  ] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, email, phone, role, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("sections")
+      .select("id, slug, name, description, is_active")
+      .order("name"),
+    supabase
+      .from("academic_sessions")
+      .select("id, name, is_current")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("account_registration_requests")
+      .select("id, full_name, email, phone, requested_role, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
 
   return (
     <PortalShell
@@ -44,8 +53,8 @@ export default async function SuperAdminPage() {
             Super Admin Authority Centre
           </h1>
           <p className="text-sm text-slate-600">
-            Full authority to add, edit, suspend, and remove logins, sections,
-            and academic sessions.
+            Separated account directory, credential generator, bulk import for
+            all roles, sections, and academic sessions.
           </p>
         </div>
         <Link
@@ -60,6 +69,7 @@ export default async function SuperAdminPage() {
         profiles={profiles ?? []}
         sections={sections ?? []}
         sessions={sessions ?? []}
+        regRequests={regRequests ?? []}
       />
     </PortalShell>
   );

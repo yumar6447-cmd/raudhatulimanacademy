@@ -47,6 +47,11 @@ export function TeacherResultsAndTahfiz({
   const [tajweed, setTajweed] = useState(80);
   const [remarks, setRemarks] = useState("");
 
+  // JPG Report Sheet Upload state
+  const [sheetStudent, setSheetStudent] = useState(students[0]?.id ?? "");
+  const [sheetTitle, setSheetTitle] = useState("Student Score & Report Sheet");
+  const [sheetFile, setSheetFile] = useState<File | null>(null);
+
   async function saveResult(status: "draft" | "submitted") {
     setFeedback(null);
     const res = await fetch("/api/teacher/results", {
@@ -273,6 +278,72 @@ export function TeacherResultsAndTahfiz({
             className="w-fit rounded-xl bg-brand-green-600 px-5 py-2 text-sm font-semibold text-white sm:col-span-3"
           >
             Save Tahfiz Log
+          </button>
+        </form>
+      </section>
+
+      {/* Upload Student Score & Report Sheet as JPG */}
+      <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-bold text-brand-blue-900">
+          Upload Student Score &amp; Report Sheet (JPG / PNG)
+        </h2>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!sheetFile) return;
+            setFeedback("Uploading report sheet...");
+            const fd = new FormData();
+            fd.append("student_id", sheetStudent);
+            fd.append("section_id", sectionId);
+            fd.append("class_id", classId);
+            fd.append("title", sheetTitle);
+            fd.append("image", sheetFile);
+            const res = await fetch("/api/report-sheets", {
+              method: "POST",
+              body: fd,
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              setFeedback(data.error ?? "Upload failed.");
+            } else {
+              setFeedback("Student JPG report sheet uploaded successfully.");
+              setSheetFile(null);
+              router.refresh();
+            }
+          }}
+          className="mt-4 grid gap-3 sm:grid-cols-3"
+        >
+          <select
+            value={sheetStudent}
+            onChange={(e) => setSheetStudent(e.target.value)}
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          >
+            {students.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.full_name}
+              </option>
+            ))}
+          </select>
+          <input
+            type="text"
+            required
+            value={sheetTitle}
+            onChange={(e) => setSheetTitle(e.target.value)}
+            placeholder="Report Sheet Title"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+          <input
+            type="file"
+            required
+            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+            onChange={(e) => setSheetFile(e.target.files?.[0] ?? null)}
+            className="text-xs text-slate-700"
+          />
+          <button
+            type="submit"
+            className="w-fit rounded-xl bg-brand-blue-600 px-5 py-2 text-sm font-semibold text-white sm:col-span-3"
+          >
+            Upload JPG Report Sheet
           </button>
         </form>
       </section>

@@ -207,6 +207,32 @@ export function FeesWorkspace({
               Add Fee Item
             </button>
           </form>
+
+          <div className="mt-4 border-t border-slate-100 pt-4">
+            <p className="text-xs font-semibold text-slate-700">
+              Bulk Import Fee Breakdown (Excel / CSV — cols: fee_type, custom_name, section, amount_naira)
+            </p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setFeedback("Importing fee breakdown...");
+                const fd = new FormData();
+                fd.append("file", file);
+                const res = await fetch("/api/fees", { method: "POST", body: fd });
+                const data = await res.json();
+                setFeedback(
+                  res.ok
+                    ? `Imported ${data.imported} fee item(s). Errors: ${data.errors?.length ?? 0}.`
+                    : data.error ?? "Bulk import failed."
+                );
+                router.refresh();
+              }}
+              className="mt-2 block text-xs text-slate-700"
+            />
+          </div>
         </section>
       )}
 

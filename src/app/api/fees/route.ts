@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import * as XLSX from "xlsx";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUserContext } from "@/lib/auth/roles";
@@ -28,9 +29,85 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
+  const supabase = await createClient();
+  const contentType = request.headers.get("content-type") ?? "";
+
+  // Bulk Import Fee Breakdown (Admin only)
+  if (contentType.includes("multipart/form-data")) {
+    if (user.role !== "admin") {
+      return NextResponse.json({ error: "Admin only." }, { status: 403 });
+    }
+    const formData = await request.formData();
+    const file = formData.get("file");
+    if (!(file instanceof File)) {
+      return NextResponse.json({ error: "No file uploaded." }, { status: 400 });
+    }
+
+    const [{ data: session }, { data: term }, { data: sections }] =
+      await Promise.all([
+        supabase
+          .from("academic_sessions")
+          .select("id")
+          .eq("is_current", true)
+          .maybeSingle(),
+        supabase.from("terms").select("id").eq("is_current", true).maybeSingle(),
+        supabase.from("sections").select("id, slug, name"),
+      ]);
+
+    if (!session || !term) {
+      return NextResponse.json(
+        { error: "No active session/term." },
+        { status: 400 }
+      );
+    }
+
+    const secMap = new Map<string, string>();
+    for (const s of sections ?? []) {
+      secMap.set(s.slug.toLowerCase(), s.id);
+      secMap.set(s.name.toLowerCase(), s.id);
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const wb = XLSX.read(buffer, { type: "buffer" });
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+      wb.Sheets[wb.SheetNames[0]]
+    );
+
+    let imported = 0;
+    const errors: Array<{ row: number; error: string }> = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const feeType = String(r.fee_type ?? "other").trim().toLowerCase();
+      const amountNaira = Number(r.amount_naira ?? 0);
+      if (!Number.isFinite(amountNaira) || amountNaira < 0) {
+        errors.push({ row: i + 2, error: "Invalid amount_naira" });
+        continue;
+      }
+      const secId = r.section
+        ? secMap.get(String(r.section).trim().toLowerCase()) ?? null
+        : null;
+
+      const { error } = await supabase.from("fee_structures").insert({
+        session_id: session.id,
+        term_id: term.id,
+        fee_type: feeType,
+        custom_name: r.custom_name ? String(r.custom_name).trim() : null,
+        section_id: secId,
+        amount_kobo: Math.round(amountNaira * 100),
+      });
+      if (error) {
+        errors.push({ row: i + 2, error: error.message });
+      } else {
+        imported += 1;
+      }
+    }
+
+    return NextResponse.json({ ok: true, imported, errors });
+  }
+
   const body = await request.json().catch(() => null);
   const action = body?.action;
-  const supabase = await createClient();
 
   if (action === "create_fee_structure") {
     if (user.role !== "admin") {

@@ -1,11 +1,12 @@
-import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import * as XLSX from "xlsx";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUserContext } from "@/lib/auth/roles";
-import { provisionStudentAndParent } from "@/lib/registration/create-accounts";
+import {
+  provisionRoleAccount,
+  provisionStudentAndParent,
+} from "@/lib/registration/create-accounts";
 
 const directStudentSchema = z.object({
   action: z.literal("direct_student"),
@@ -170,36 +171,21 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid staff fields." }, { status: 400 });
     }
-    const admin = createAdminClient();
-    const tempPassword = crypto.randomBytes(12).toString("base64url");
-    const { data: authUser, error: authErr } =
-      await admin.auth.admin.createUser({
-        email: parsed.data.email.trim().toLowerCase(),
-        password: tempPassword,
-        email_confirm: true,
+    try {
+      const res = await provisionRoleAccount({
+        full_name: parsed.data.full_name,
+        email: parsed.data.email,
+        phone: parsed.data.phone,
+        role: parsed.data.role,
+        actorId: user.id,
       });
-
-    if (authErr || !authUser.user) {
+      return NextResponse.json({ ok: true, staffId: res.userId, credentials: res });
+    } catch (err) {
       return NextResponse.json(
-        { error: authErr?.message ?? "Could not create staff user." },
+        { error: err instanceof Error ? err.message : "Could not create staff." },
         { status: 500 }
       );
     }
-
-    const { error: pErr } = await admin.from("profiles").insert({
-      id: authUser.user.id,
-      full_name: parsed.data.full_name,
-      email: parsed.data.email.trim().toLowerCase(),
-      phone: parsed.data.phone ?? null,
-      role: parsed.data.role,
-      status: "active",
-    });
-
-    if (pErr) {
-      return NextResponse.json({ error: pErr.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ ok: true, staffId: authUser.user.id });
   }
 
   const supabase = await createClient();

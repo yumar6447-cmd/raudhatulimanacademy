@@ -7,8 +7,10 @@ interface ProfileRow {
   id: string;
   full_name: string;
   email: string;
+  phone: string | null;
   role: string;
   status: string;
+  created_at: string;
 }
 
 interface SectionRow {
@@ -25,26 +27,99 @@ interface SessionRow {
   is_current: boolean;
 }
 
+interface RegRequestRow {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  requested_role: string;
+  status: string;
+  created_at: string;
+}
+
+const ROLE_TABS = [
+  { key: "student", label: "Students" },
+  { key: "parent", label: "Parents" },
+  { key: "teacher", label: "Teachers" },
+  { key: "bursar", label: "Bursars" },
+  { key: "staff", label: "Staff" },
+  { key: "facilitator", label: "Facilitators" },
+  { key: "admin", label: "Admins" },
+] as const;
+
+function clientStrongPassword(len = 14) {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghjkmnpqrstuvwxyz";
+  const digits = "23456789";
+  const syms = "@#$%&*!";
+  const all = upper + lower + digits + syms;
+  const arr = [
+    upper[Math.floor(Math.random() * upper.length)],
+    lower[Math.floor(Math.random() * lower.length)],
+    digits[Math.floor(Math.random() * digits.length)],
+    syms[Math.floor(Math.random() * syms.length)],
+  ];
+  for (let i = arr.length; i < len; i++) {
+    arr.push(all[Math.floor(Math.random() * all.length)]);
+  }
+  return arr.sort(() => Math.random() - 0.5).join("");
+}
+
+function clientSchoolEmail(name: string, role: string) {
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, "")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .join(".") || "user";
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `${slug}.${role}.${num}@raudhatulimanacademy.edu.ng`;
+}
+
 export function SuperAdminManager({
   profiles,
   sections,
   sessions,
+  regRequests,
 }: {
   profiles: ProfileRow[];
   sections: SectionRow[];
   sessions: SessionRow[];
+  regRequests: RegRequestRow[];
 }) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<string>("student");
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [issuedCredentials, setIssuedCredentials] = useState<
+    Array<{ full_name: string; role: string; email: string; password: string }>
+  >([]);
 
   // Create Login
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("teacher");
+  const [phone, setPhone] = useState("");
+  const [gender, setGender] = useState<"male" | "female">("male");
+  const [role, setRole] = useState("student");
+
+  // Edit Modal/Inline State
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editRole, setEditRole] = useState("student");
+  const [editStatus, setEditStatus] = useState("active");
+  const [editPassword, setEditPassword] = useState("");
+
+  // Bulk import role
+  const [bulkRole, setBulkRole] = useState("student");
 
   // Create Session
   const [sessionName, setSessionName] = useState("");
+
+  const filteredProfiles = profiles.filter((p) => p.role === activeTab);
 
   async function postSuper(body: Record<string, unknown>, msg: string) {
     setFeedback(null);
@@ -56,9 +131,50 @@ export function SuperAdminManager({
     const data = await res.json();
     if (!res.ok) {
       setFeedback(data.error ?? "Action failed.");
+      return null;
+    }
+    if (data.credentials) {
+      setIssuedCredentials([
+        {
+          full_name: body.full_name ? String(body.full_name) : "Account",
+          role: body.role ? String(body.role) : "user",
+          email: data.credentials.email,
+          password: data.credentials.password,
+        },
+      ]);
+    }
+    if (data.generatedPassword) {
+      setFeedback(`${msg} New generated password: ${data.generatedPassword}`);
+    } else {
+      setFeedback(msg);
+    }
+    router.refresh();
+    return data;
+  }
+
+  async function handleBulkImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFeedback("Importing accounts...");
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("default_role", bulkRole);
+
+    const res = await fetch("/api/admin/super", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setFeedback(data.error ?? "Bulk import failed.");
       return;
     }
-    setFeedback(msg);
+    if (data.created?.length) {
+      setIssuedCredentials(data.created);
+    }
+    setFeedback(
+      `Imported ${data.imported} account(s). Errors: ${data.errors?.length ?? 0}.`
+    );
     router.refresh();
   }
 
@@ -73,11 +189,50 @@ export function SuperAdminManager({
         </div>
       )}
 
-      {/* Create Any Login */}
+      {issuedCredentials.length > 0 && (
+        <div className="rounded-2xl border border-brand-blue-200 bg-brand-blue-50 p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-brand-blue-900">
+              Generated Login Credentials (Save or Share Now)
+            </h3>
+            <button
+              type="button"
+              onClick={() => setIssuedCredentials([])}
+              className="text-xs font-semibold text-brand-blue-700 hover:underline"
+            >
+              Dismiss
+            </button>
+          </div>
+          <ul className="mt-3 space-y-1.5 font-mono text-xs text-slate-800">
+            {issuedCredentials.map((c, idx) => (
+              <li key={idx}>
+                [{c.role.toUpperCase()}] {c.full_name} → Email:{" "}
+                <strong>{c.email}</strong> | Password:{" "}
+                <strong>{c.password}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Create Single Login + Auto-Generate Email & Strong Password */}
       <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-bold text-brand-blue-900">
-          Add Login Account (All Roles)
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-brand-blue-900">
+            Add Account (Student, Teacher, Bursar, Staff, Facilitator, Admin)
+          </h2>
+          <button
+            type="button"
+            onClick={() => {
+              setEmail(clientSchoolEmail(fullName || "user", role));
+              setPassword(clientStrongPassword());
+            }}
+            className="rounded-xl border border-brand-green-300 bg-brand-green-50 px-3 py-1.5 text-xs font-semibold text-brand-green-900 hover:bg-brand-green-100"
+          >
+            Generate Login Email &amp; Strong Password
+          </button>
+        </div>
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -87,39 +242,25 @@ export function SuperAdminManager({
                 full_name: fullName,
                 email,
                 password,
+                phone,
+                gender,
                 role,
               },
-              "Login account created."
+              "Account created successfully."
             );
-            setFullName("Yusuf");
-            setEmail("yumar6447@gmail.com");
-            setPassword("@BabaAliEditor");
+            setFullName("");
+            setEmail("");
+            setPassword("");
+            setPhone("");
           }}
-          className="mt-4 grid gap-3 sm:grid-cols-5"
+          className="mt-4 grid gap-3 sm:grid-cols-3"
         >
           <input
             type="text"
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            placeholder="Full Name"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email Address"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="password"
-            required
-            minLength={6}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password (min 6)"
+            placeholder="Full Name *"
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
           <select
@@ -127,84 +268,343 @@ export function SuperAdminManager({
             onChange={(e) => setRole(e.target.value)}
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
           >
-            <option value="admin">Super Admin</option>
-            <option value="bursar">Bursar</option>
-            <option value="teacher">Teacher</option>
-            <option value="staff">Staff</option>
-            <option value="facilitator">Facilitator</option>
-            <option value="parent">Parent</option>
             <option value="student">Student</option>
+            <option value="parent">Parent</option>
+            <option value="teacher">Teacher</option>
+            <option value="bursar">Bursar (2FA)</option>
+            <option value="staff">Staff</option>
+            <option value="facilitator">Entrepreneurship Facilitator</option>
+            <option value="admin">Super Admin (2FA)</option>
           </select>
+          <input
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="Phone (Optional)"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Login Email (or leave blank to auto-generate)"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+          <input
+            type="text"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Strong Password (or auto-generate)"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+          {role === "student" && (
+            <select
+              value={gender}
+              onChange={(e) => setGender(e.target.value as "male" | "female")}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          )}
           <button
             type="submit"
-            className="rounded-xl bg-brand-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-blue-700"
+            className="rounded-xl bg-brand-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-blue-700 sm:col-span-3 sm:w-fit"
           >
-            Create Login
+            Create Account
           </button>
         </form>
       </section>
 
-      {/* Manage All Logins */}
+      {/* Bulk Import Accounts for Any Role */}
+      <section className="rounded-2xl border border-brand-green-100 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-bold text-brand-green-900">
+          Bulk Import Accounts (Excel / CSV)
+        </h2>
+        <p className="mt-1 text-xs text-slate-600">
+          Columns: <code>full_name</code>, optional <code>role</code>,{" "}
+          <code>email</code>, <code>password</code>, <code>phone</code>,{" "}
+          <code>gender</code>. Missing emails &amp; passwords are
+          auto-generated securely.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <select
+            value={bulkRole}
+            onChange={(e) => setBulkRole(e.target.value)}
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="student">Default Role: Student</option>
+            <option value="teacher">Default Role: Teacher</option>
+            <option value="bursar">Default Role: Bursar</option>
+            <option value="staff">Default Role: Staff</option>
+            <option value="facilitator">Default Role: Facilitator</option>
+            <option value="parent">Default Role: Parent</option>
+            <option value="admin">Default Role: Admin</option>
+          </select>
+          <input
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleBulkImport}
+            className="text-xs text-slate-700"
+          />
+        </div>
+      </section>
+
+      {/* Separate Account Lists by Role (Never Mixed) */}
       <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-bold text-brand-blue-900">
-          Manage All Logins (Edit Role / Suspend / Remove)
+          Account Directory (Separated by Role)
         </h2>
+        <div className="mt-4 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+          {ROLE_TABS.map((tab) => {
+            const count = profiles.filter((p) => p.role === tab.key).length;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold ${
+                  activeTab === tab.key
+                    ? "bg-brand-blue-600 text-white"
+                    : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-brand-blue-50"
+                }`}
+              >
+                {tab.label} ({count})
+              </button>
+            );
+          })}
+        </div>
+
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 text-slate-600">
-              <tr>
-                <th className="py-2 pr-3">Name</th>
-                <th className="py-2 pr-3">Email</th>
-                <th className="py-2 pr-3">Role</th>
-                <th className="py-2 pr-3">Status</th>
-                <th className="py-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {profiles.map((p) => (
-                <tr key={p.id}>
-                  <td className="py-2 pr-3 font-semibold">{p.full_name}</td>
-                  <td className="py-2 pr-3">{p.email}</td>
-                  <td className="py-2 pr-3 uppercase">{p.role}</td>
-                  <td className="py-2 pr-3 uppercase">{p.status}</td>
-                  <td className="py-2 flex flex-wrap gap-1.5">
+          {filteredProfiles.length === 0 ? (
+            <p className="text-xs text-slate-600">
+              No {activeTab} accounts found.
+            </p>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="py-2 pr-3">Full Name</th>
+                  <th className="py-2 pr-3">Email</th>
+                  <th className="py-2 pr-3">Phone</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2 pr-3">Password</th>
+                  <th className="py-2">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredProfiles.map((p) => (
+                  <tr key={p.id}>
+                    <td className="py-2.5 pr-3 font-semibold">{p.full_name}</td>
+                    <td className="py-2.5 pr-3">{p.email}</td>
+                    <td className="py-2.5 pr-3">{p.phone ?? "—"}</td>
+                    <td className="py-2.5 pr-3 uppercase">{p.status}</td>
+                    <td className="py-2.5 pr-3 text-slate-500">
+                      Encrypted (use Reset to generate new)
+                    </td>
+                    <td className="py-2.5 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(p.id);
+                          setEditName(p.full_name);
+                          setEditEmail(p.email);
+                          setEditPhone(p.phone ?? "");
+                          setEditRole(p.role);
+                          setEditStatus(p.status);
+                          setEditPassword("");
+                        }}
+                        className="rounded border border-brand-blue-200 px-2 py-0.5 text-brand-blue-800 hover:bg-brand-blue-50"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          postSuper(
+                            {
+                              action: "update_login",
+                              user_id: p.id,
+                              role: p.role,
+                              status: p.status,
+                              generate_new_password: true,
+                            },
+                            `Password reset for ${p.email}.`
+                          )
+                        }
+                        className="rounded border border-brand-green-200 px-2 py-0.5 text-brand-green-800 hover:bg-brand-green-50"
+                      >
+                        Reset Password
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          postSuper(
+                            { action: "delete_login", user_id: p.id },
+                            `Removed ${p.email}.`
+                          )
+                        }
+                        className="rounded border border-red-200 px-2 py-0.5 text-red-700 hover:bg-red-50"
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {editingId && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              postSuper(
+                {
+                  action: "update_login",
+                  user_id: editingId,
+                  full_name: editName,
+                  email: editEmail,
+                  phone: editPhone,
+                  role: editRole,
+                  status: editStatus,
+                  new_password: editPassword,
+                },
+                "Account updated."
+              );
+              setEditingId(null);
+            }}
+            className="mt-5 grid gap-3 rounded-xl border border-brand-blue-200 bg-brand-blue-50/40 p-4 sm:grid-cols-3"
+          >
+            <input
+              type="text"
+              required
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              placeholder="Full Name"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <input
+              type="email"
+              required
+              value={editEmail}
+              onChange={(e) => setEditEmail(e.target.value)}
+              placeholder="Email"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              value={editPhone}
+              onChange={(e) => setEditPhone(e.target.value)}
+              placeholder="Phone"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <select
+              value={editRole}
+              onChange={(e) => setEditRole(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            >
+              {ROLE_TABS.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={editStatus}
+              onChange={(e) => setEditStatus(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            >
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+              <option value="archived">Archived</option>
+            </select>
+            <input
+              type="text"
+              value={editPassword}
+              onChange={(e) => setEditPassword(e.target.value)}
+              placeholder="New Password (optional)"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <div className="flex gap-2 sm:col-span-3">
+              <button
+                type="submit"
+                className="rounded-xl bg-brand-blue-600 px-4 py-1.5 text-xs font-semibold text-white"
+              >
+                Save Changes
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingId(null)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-1.5 text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      {/* Pending Self-Registration Requests */}
+      {regRequests.length > 0 && (
+        <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-brand-blue-900">
+            Role Registration Requests
+          </h2>
+          <ul className="mt-4 divide-y divide-slate-100 text-xs">
+            {regRequests.map((req) => (
+              <li
+                key={req.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+              >
+                <span>
+                  <strong>{req.full_name}</strong> ({req.requested_role}) —{" "}
+                  {req.email} · <span className="uppercase">{req.status}</span>
+                </span>
+                {req.status === "pending" && (
+                  <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() =>
                         postSuper(
                           {
-                            action: "update_login",
-                            user_id: p.id,
-                            role: p.role,
-                            status:
-                              p.status === "active" ? "suspended" : "active",
+                            action: "review_registration_request",
+                            request_id: req.id,
+                            decision: "approved",
+                            full_name: req.full_name,
+                            role: req.requested_role,
                           },
-                          `Updated ${p.email} status.`
+                          "Registration approved and account activated."
                         )
                       }
-                      className="rounded border border-slate-200 px-2 py-0.5 hover:bg-brand-blue-50"
+                      className="rounded bg-brand-green-600 px-2.5 py-1 text-white"
                     >
-                      {p.status === "active" ? "Suspend" : "Activate"}
+                      Approve
                     </button>
                     <button
                       type="button"
                       onClick={() =>
                         postSuper(
-                          { action: "delete_login", user_id: p.id },
-                          `Removed ${p.email}.`
+                          {
+                            action: "review_registration_request",
+                            request_id: req.id,
+                            decision: "rejected",
+                          },
+                          "Registration rejected."
                         )
                       }
-                      className="rounded border border-red-200 px-2 py-0.5 text-red-700 hover:bg-red-50"
+                      className="rounded border border-red-200 px-2.5 py-1 text-red-700"
                     >
-                      Remove
+                      Reject
                     </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Sections & Academic Sessions */}
       <div className="grid gap-6 lg:grid-cols-2">

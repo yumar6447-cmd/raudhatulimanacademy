@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import * as XLSX from "xlsx";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { getCurrentUserContext } from "@/lib/auth/roles";
+import { computeResultTotalAndGrade, type GradeBand } from "@/lib/results/grading";
 
 export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -16,9 +18,117 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
+  const supabase = await createClient();
+  const contentType = request.headers.get("content-type") ?? "";
+
+  // Bulk Import Scores (First Term, Second Term, Examination) for any Section
+  if (contentType.includes("multipart/form-data")) {
+    const formData = await request.formData();
+    const file = formData.get("file");
+    const sectionId = String(formData.get("section_id") ?? "");
+    const classId = String(formData.get("class_id") ?? "");
+    if (!(file instanceof File) || !sectionId || !classId) {
+      return NextResponse.json(
+        { error: "File, section, and class are required." },
+        { status: 400 }
+      );
+    }
+
+    const [{ data: session }, { data: term }, { data: subjects }, { data: config }] =
+      await Promise.all([
+        supabase
+          .from("academic_sessions")
+          .select("id")
+          .eq("is_current", true)
+          .maybeSingle(),
+        supabase.from("terms").select("id").eq("is_current", true).maybeSingle(),
+        supabase
+          .from("subjects")
+          .select("id, name")
+          .eq("section_id", sectionId),
+        supabase
+          .from("grading_configs")
+          .select("grade_scale")
+          .eq("section_id", sectionId)
+          .maybeSingle(),
+      ]);
+
+    if (!session || !term) {
+      return NextResponse.json({ error: "No active session/term." }, { status: 400 });
+    }
+
+    const subjMap = new Map(
+      (subjects ?? []).map((s) => [s.name.trim().toLowerCase(), s.id])
+    );
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const wb = XLSX.read(buffer, { type: "buffer" });
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+      wb.Sheets[wb.SheetNames[0]]
+    );
+
+    let imported = 0;
+    const errors: Array<{ row: number; error: string }> = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const adm = String(r.admission_number ?? "").trim();
+      const subjName = String(r.subject ?? "").trim().toLowerCase();
+      const ca1 = Number(r.first_term ?? r.ca1 ?? 0);
+      const ca2 = Number(r.second_term ?? r.ca2 ?? 0);
+      const exam = Number(r.exam ?? r.examination ?? 0);
+
+      const subjId = subjMap.get(subjName);
+      if (!adm || !subjId) {
+        errors.push({ row: i + 2, error: "Invalid admission_number or subject" });
+        continue;
+      }
+
+      const { data: student } = await supabase
+        .from("students")
+        .select("id")
+        .eq("admission_number", adm)
+        .maybeSingle();
+
+      if (!student) {
+        errors.push({ row: i + 2, error: `Student ${adm} not found` });
+        continue;
+      }
+
+      const { total, grade, remark } = computeResultTotalAndGrade(
+        { ca1, ca2, exam },
+        (config?.grade_scale as GradeBand[] | undefined) ?? undefined
+      );
+
+      const { error } = await supabase.from("results").upsert(
+        {
+          student_id: student.id,
+          section_id: sectionId,
+          class_id: classId,
+          subject_id: subjId,
+          session_id: session.id,
+          term_id: term.id,
+          scores: { ca1, ca2, exam },
+          total,
+          grade,
+          remark,
+          status: "published",
+          entered_by: user.id,
+          approved_by: user.id,
+          published_at: new Date().toISOString(),
+        },
+        { onConflict: "student_id,subject_id,session_id,term_id" }
+      );
+
+      if (error) errors.push({ row: i + 2, error: error.message });
+      else imported += 1;
+    }
+
+    return NextResponse.json({ ok: true, imported, errors });
+  }
+
   const body = await request.json().catch(() => null);
   const action = body?.action;
-  const supabase = await createClient();
 
   if (action === "save_grading_config") {
     const parsed = z
