@@ -30,9 +30,27 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json().catch(() => null);
-  const parsed = loginSchema.safeParse(body);
+  const normalizedBody =
+    body && typeof body === "object"
+      ? {
+          ...body,
+          email:
+            typeof (body as { email?: unknown }).email === "string"
+              ? (body as { email: string }).email.trim().toLowerCase()
+              : "",
+          password:
+            typeof (body as { password?: unknown }).password === "string"
+              ? (body as { password: string }).password
+              : "",
+        }
+      : null;
+
+  const parsed = loginSchema.safeParse(normalizedBody);
   if (!parsed.success) {
-    return NextResponse.json({ error: "invalid_input" }, { status: 400 });
+    return NextResponse.json(
+      { error: "invalid_input", message: "Please enter a valid email and password (min 6 characters)." },
+      { status: 400 }
+    );
   }
 
   const supabase = await createClient();
@@ -42,7 +60,10 @@ export async function POST(request: NextRequest) {
   });
 
   if (error || !data.user) {
-    return NextResponse.json({ error: "invalid_credentials" }, { status: 401 });
+    return NextResponse.json(
+      { error: "invalid_credentials", message: error?.message ?? "Invalid email or password." },
+      { status: 401 }
+    );
   }
 
   const { data: profile } = await supabase

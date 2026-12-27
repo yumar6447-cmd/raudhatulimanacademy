@@ -48,7 +48,7 @@ export function LoginForm({
         } else if (res.status === 503) {
           setErrorMsg(data.error);
         } else {
-          setErrorMsg(dict.auth.invalidCredentials);
+          setErrorMsg(data.message ?? dict.auth.invalidCredentials);
         }
         return;
       }
