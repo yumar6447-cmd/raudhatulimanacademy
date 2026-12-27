@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/roles";
+
+export const dynamic = "force-dynamic";
 import { getServerI18n } from "@/lib/i18n/server";
 import { createClient, getSchoolSettings } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/PortalShell";

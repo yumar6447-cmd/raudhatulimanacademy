@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 interface ProfileRow {
@@ -90,7 +90,18 @@ export function SuperAdminManager({
   regRequests: RegRequestRow[];
 }) {
   const router = useRouter();
+  const [localProfiles, setLocalProfiles] = useState<ProfileRow[]>(profiles);
+  const [localRequests, setLocalRequests] =
+    useState<RegRequestRow[]>(regRequests);
   const [activeTab, setActiveTab] = useState<string>("student");
+
+  useEffect(() => {
+    setLocalProfiles(profiles);
+  }, [profiles]);
+
+  useEffect(() => {
+    setLocalRequests(regRequests);
+  }, [regRequests]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [issuedCredentials, setIssuedCredentials] = useState<
     Array<{ full_name: string; role: string; email: string; password: string }>
@@ -122,7 +133,7 @@ export function SuperAdminManager({
   // Create Session
   const [sessionName, setSessionName] = useState("");
 
-  const filteredProfiles = profiles.filter((p) => p.role === activeTab);
+  const filteredProfiles = localProfiles.filter((p) => p.role === activeTab);
 
   async function postSuper(body: Record<string, unknown>, msg: string) {
     setFeedback(null);
@@ -382,7 +393,7 @@ export function SuperAdminManager({
         </h2>
         <div className="mt-4 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
           {ROLE_TABS.map((tab) => {
-            const count = profiles.filter((p) => p.role === tab.key).length;
+            const count = localProfiles.filter((p) => p.role === tab.key).length;
             return (
               <button
                 key={tab.key}
@@ -572,13 +583,13 @@ export function SuperAdminManager({
       </section>
 
       {/* Pending Self-Registration Requests */}
-      {regRequests.length > 0 && (
+      {localRequests.length > 0 && (
         <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-bold text-brand-blue-900">
             Role Registration Requests
           </h2>
           <ul className="mt-4 divide-y divide-slate-100 text-xs">
-            {regRequests.map((req) => (
+            {localRequests.map((req) => (
               <li
                 key={req.id}
                 className="flex flex-wrap items-center justify-between gap-2 py-2.5"
@@ -595,7 +606,7 @@ export function SuperAdminManager({
                       onClick={async () => {
                         setBusyReqId(req.id);
                         try {
-                          await postSuper(
+                          const res = await postSuper(
                             {
                               action: "review_registration_request",
                               request_id: req.id,
@@ -603,8 +614,24 @@ export function SuperAdminManager({
                               full_name: req.full_name,
                               role: req.requested_role,
                             },
-                            `Approved ${req.full_name} (${req.requested_role}).`
+                            `Approved ${req.full_name} (${req.requested_role}). Moved to ${req.requested_role} directory.`
                           );
+                          if (res?.ok) {
+                            setLocalRequests((prev) =>
+                              prev.map((r) =>
+                                r.id === req.id ? { ...r, status: "approved" } : r
+                              )
+                            );
+                            if (res.approvedProfile) {
+                              setLocalProfiles((prev) => [
+                                res.approvedProfile,
+                                ...prev.filter(
+                                  (p) => p.id !== res.approvedProfile.id
+                                ),
+                              ]);
+                            }
+                            setActiveTab(req.requested_role);
+                          }
                         } finally {
                           setBusyReqId(null);
                         }
@@ -619,7 +646,7 @@ export function SuperAdminManager({
                       onClick={async () => {
                         setBusyReqId(req.id);
                         try {
-                          await postSuper(
+                          const res = await postSuper(
                             {
                               action: "review_registration_request",
                               request_id: req.id,
@@ -627,6 +654,13 @@ export function SuperAdminManager({
                             },
                             "Registration rejected."
                           );
+                          if (res?.ok) {
+                            setLocalRequests((prev) =>
+                              prev.map((r) =>
+                                r.id === req.id ? { ...r, status: "rejected" } : r
+                              )
+                            );
+                          }
                         } finally {
                           setBusyReqId(null);
                         }

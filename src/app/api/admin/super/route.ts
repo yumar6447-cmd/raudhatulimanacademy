@@ -264,60 +264,132 @@ export async function POST(request: NextRequest) {
     }
 
     const extra = (reqRow.extra_data as Record<string, string>) ?? {};
+    const normalizedEmail = reqRow.email.trim().toLowerCase();
+    let approvedUserId: string | null = null;
+    let credentials: {
+      userId: string;
+      email: string;
+      password: string;
+      admissionNumber?: string;
+    } | null = null;
+
     try {
-      const creds = await provisionRoleAccount({
+      credentials = await provisionRoleAccount({
         full_name: reqRow.full_name,
-        email: reqRow.email,
+        email: normalizedEmail,
         password: extra.initial_password || undefined,
         phone: reqRow.phone ?? undefined,
         role: reqRow.requested_role as UserRole,
         gender: (reqRow.gender as "male" | "female") ?? "male",
         actorId: user.id,
       });
-
-      await admin
-        .from("account_registration_requests")
-        .update({
-          status: "approved",
-          reviewed_by: user.id,
-          reviewed_at: new Date().toISOString(),
-        })
-        .eq("id", reqRow.id);
-
-      return NextResponse.json({ ok: true, credentials: creds });
+      approvedUserId = credentials.userId;
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Approval failed.";
-      // If user already exists in auth, activate their profile and mark request approved
-      if (msg.toLowerCase().includes("already") || msg.toLowerCase().includes("exists")) {
-        const { data: existingProf } = await admin
-          .from("profiles")
-          .select("id")
-          .eq("email", reqRow.email.trim().toLowerCase())
-          .maybeSingle();
-
-        if (existingProf) {
-          await admin
-            .from("profiles")
-            .update({
-              role: reqRow.requested_role as UserRole,
-              status: "active",
-            })
-            .eq("id", existingProf.id);
-        }
-
-        await admin
-          .from("account_registration_requests")
-          .update({
-            status: "approved",
-            reviewed_by: user.id,
-            reviewed_at: new Date().toISOString(),
-          })
-          .eq("id", reqRow.id);
-
-        return NextResponse.json({ ok: true });
+      if (
+        !msg.toLowerCase().includes("already") &&
+        !msg.toLowerCase().includes("exists")
+      ) {
+        return NextResponse.json({ error: msg }, { status: 500 });
       }
-      return NextResponse.json({ error: msg }, { status: 500 });
+
+      // Existing auth user: find them in auth.users, upsert profiles + role table, and activate
+      const { data: usersPage } = await admin.auth.admin.listUsers({
+        page: 1,
+        perPage: 1000,
+      });
+      const authMatch = usersPage?.users.find(
+        (u) => u.email?.toLowerCase() === normalizedEmail
+      );
+
+      if (!authMatch) {
+        return NextResponse.json(
+          { error: "Existing auth user could not be located." },
+          { status: 500 }
+        );
+      }
+
+      approvedUserId = authMatch.id;
+      if (extra.initial_password) {
+        await admin.auth.admin.updateUserById(authMatch.id, {
+          password: extra.initial_password,
+          email_confirm: true,
+        });
+      }
+
+      const { error: profErr } = await admin.from("profiles").upsert({
+        id: authMatch.id,
+        full_name: reqRow.full_name,
+        email: normalizedEmail,
+        phone: reqRow.phone ?? null,
+        role: reqRow.requested_role as UserRole,
+        status: "active",
+      });
+
+      if (profErr) {
+        return NextResponse.json({ error: profErr.message }, { status: 500 });
+      }
+
+      if (reqRow.requested_role === "student") {
+        const { data: existingSt } = await admin
+          .from("students")
+          .select("id")
+          .eq("profile_id", authMatch.id)
+          .maybeSingle();
+        if (!existingSt) {
+          await admin.from("students").insert({
+            profile_id: authMatch.id,
+            admission_number: "",
+            full_name: reqRow.full_name,
+            gender: (reqRow.gender as "male" | "female") ?? "male",
+            status: "active",
+          });
+        }
+      } else if (reqRow.requested_role === "parent") {
+        const { data: existingPar } = await admin
+          .from("parents")
+          .select("id")
+          .eq("profile_id", authMatch.id)
+          .maybeSingle();
+        if (!existingPar) {
+          await admin.from("parents").insert({
+            profile_id: authMatch.id,
+            guardian_name: reqRow.full_name,
+            phones: reqRow.phone ? [reqRow.phone] : [],
+            email: normalizedEmail,
+            data_consent: true,
+          });
+        }
+      }
     }
+
+    const { error: updErr } = await admin
+      .from("account_registration_requests")
+      .update({
+        status: "approved",
+        reviewed_by: user.id,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq("id", reqRow.id);
+
+    if (updErr) {
+      return NextResponse.json({ error: updErr.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      approvedUserId,
+      credentials,
+      approvedProfile: {
+        id: approvedUserId,
+        full_name: reqRow.full_name,
+        email: normalizedEmail,
+        phone: reqRow.phone ?? null,
+        role: reqRow.requested_role,
+        status: "active",
+        created_at: new Date().toISOString(),
+      },
+    });
   }
 
   if (action === "upsert_section") {
