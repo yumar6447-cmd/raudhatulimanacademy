@@ -20,6 +20,7 @@ interface SubjectRow {
   name: string;
   code: string | null;
   section_id: string;
+  class_id: string | null;
 }
 interface AssignmentRow {
   id: string;
@@ -65,6 +66,7 @@ export function AdminAcademicsManager({
   const [className, setClassName] = useState("");
 
   const [subjSec, setSubjSec] = useState(sections[0]?.id ?? "");
+  const [subjClass, setSubjClass] = useState("");
   const [subjName, setSubjName] = useState("");
 
   const [assignTeacher, setAssignTeacher] = useState(teachers[0]?.id ?? "");
@@ -86,6 +88,7 @@ export function AdminAcademicsManager({
   const [editSubjId, setEditSubjId] = useState<string | null>(null);
   const [editSubjName, setEditSubjName] = useState("");
   const [editSubjSec, setEditSubjSec] = useState("");
+  const [editSubjClass, setEditSubjClass] = useState("");
 
   const secName = (id: string) => sections.find((s) => s.id === id)?.name ?? "Section";
   const clsName = (id: string) => classes.find((c) => c.id === id)?.name ?? "Class";
@@ -253,7 +256,12 @@ export function AdminAcademicsManager({
             onSubmit={(e) => {
               e.preventDefault();
               postAction(
-                { action: "add_subject", section_id: subjSec, name: subjName },
+                {
+                  action: "add_subject",
+                  section_id: subjSec,
+                  class_id: subjClass || undefined,
+                  name: subjName,
+                },
                 "Subject added."
               );
               setSubjName("");
@@ -262,7 +270,10 @@ export function AdminAcademicsManager({
           >
             <select
               value={subjSec}
-              onChange={(e) => setSubjSec(e.target.value)}
+              onChange={(e) => {
+                setSubjSec(e.target.value);
+                setSubjClass("");
+              }}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             >
               {sections.map((s) => (
@@ -270,6 +281,20 @@ export function AdminAcademicsManager({
                   {s.name}
                 </option>
               ))}
+            </select>
+            <select
+              value={subjClass}
+              onChange={(e) => setSubjClass(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="">All Classes in Section (or pick specific class)</option>
+              {classes
+                .filter((c) => c.section_id === subjSec)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
             </select>
             <input
               type="text"
@@ -496,6 +521,7 @@ export function AdminAcademicsManager({
               <li key={sb.id} className="flex items-center justify-between py-2">
                 <span>
                   <strong>{sb.name}</strong> · {secName(sb.section_id)}
+                  {sb.class_id ? ` · ${clsName(sb.class_id)}` : " · All Classes"}
                 </span>
                 <div className="flex gap-1.5">
                   <button
@@ -504,6 +530,7 @@ export function AdminAcademicsManager({
                       setEditSubjId(sb.id);
                       setEditSubjName(sb.name);
                       setEditSubjSec(sb.section_id);
+                      setEditSubjClass(sb.class_id ?? "");
                     }}
                     className="rounded border border-brand-blue-200 px-2 py-0.5 text-brand-blue-800"
                   >
@@ -535,6 +562,7 @@ export function AdminAcademicsManager({
                     id: editSubjId,
                     name: editSubjName,
                     section_id: editSubjSec,
+                    class_id: editSubjClass,
                   },
                   "Subject updated."
                 );
@@ -551,7 +579,10 @@ export function AdminAcademicsManager({
               />
               <select
                 value={editSubjSec}
-                onChange={(e) => setEditSubjSec(e.target.value)}
+                onChange={(e) => {
+                  setEditSubjSec(e.target.value);
+                  setEditSubjClass("");
+                }}
                 className="rounded border px-2 py-1"
               >
                 {sections.map((s) => (
@@ -559,6 +590,20 @@ export function AdminAcademicsManager({
                     {s.name}
                   </option>
                 ))}
+              </select>
+              <select
+                value={editSubjClass}
+                onChange={(e) => setEditSubjClass(e.target.value)}
+                className="rounded border px-2 py-1"
+              >
+                <option value="">All Classes</option>
+                {classes
+                  .filter((c) => c.section_id === editSubjSec)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
               </select>
               <button
                 type="submit"

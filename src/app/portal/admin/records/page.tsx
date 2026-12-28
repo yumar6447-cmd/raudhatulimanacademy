@@ -15,7 +15,9 @@ export default async function AdminRecordsPage() {
   const supabase = await createClient();
   const { data: students } = await supabase
     .from("students")
-    .select("id, admission_number, full_name, gender, status, archived_at")
+    .select(
+      "id, admission_number, full_name, gender, dob, address, state, lga, status, archived_at"
+    )
     .order("created_at", { ascending: false })
     .limit(100);
 

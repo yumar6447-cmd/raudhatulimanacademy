@@ -87,9 +87,17 @@ export async function POST(request: NextRequest) {
           const secKey = String(r.section ?? "").trim().toLowerCase();
           const secId = secByKey.get(secKey);
           const name = String(r.name ?? "").trim();
+          const className = String(r.class ?? "").trim().toLowerCase();
+          const cls = className
+            ? (classes ?? []).find(
+                (c) =>
+                  c.section_id === secId && c.name.toLowerCase() === className
+              )
+            : undefined;
           if (!secId || !name) throw new Error("Requires valid section and name");
           const { error } = await supabase.from("subjects").insert({
             section_id: secId,
+            class_id: cls?.id ?? null,
             name,
             code: r.code ? String(r.code).trim() : null,
             is_compulsory: String(r.is_compulsory ?? "true").toLowerCase() !== "false",
@@ -292,6 +300,7 @@ export async function POST(request: NextRequest) {
       .object({
         id: z.string().uuid(),
         section_id: z.string().uuid(),
+        class_id: z.string().uuid().optional().or(z.literal("")),
         name: z.string().min(1).max(120),
         code: z.string().max(20).optional(),
       })
@@ -303,6 +312,7 @@ export async function POST(request: NextRequest) {
       .from("subjects")
       .update({
         section_id: parsed.data.section_id,
+        class_id: parsed.data.class_id || null,
         name: parsed.data.name,
         code: parsed.data.code || null,
       })

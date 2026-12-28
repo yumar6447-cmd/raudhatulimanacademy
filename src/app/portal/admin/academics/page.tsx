@@ -25,7 +25,7 @@ export default async function AdminAcademicsPage() {
   ] = await Promise.all([
     supabase.from("sections").select("id, slug, name, description, is_active").order("name"),
     supabase.from("classes").select("id, name, section_id").order("level_order"),
-    supabase.from("subjects").select("id, name, code, section_id").order("name"),
+    supabase.from("subjects").select("id, name, code, section_id, class_id").order("name"),
     supabase
       .from("teacher_assignments")
       .select("id, teacher_id, section_id, class_id"),

@@ -190,6 +190,14 @@ export async function POST(request: NextRequest) {
 
     await admin.from("profiles").update(updateProfile).eq("id", parsed.data.user_id);
 
+    // Sync full_name to students table if this account is a student
+    if (parsed.data.role === "student" && parsed.data.full_name) {
+      await admin
+        .from("students")
+        .update({ full_name: parsed.data.full_name })
+        .eq("profile_id", parsed.data.user_id);
+    }
+
     let generatedPassword: string | null = null;
     const passwordToSet = parsed.data.generate_new_password
       ? (generatedPassword = generateStrongPassword())

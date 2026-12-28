@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import * as XLSX from "xlsx";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUserContext } from "@/lib/auth/roles";
 import {
   provisionRoleAccount,
@@ -260,6 +261,75 @@ export async function POST(request: NextRequest) {
       notes: parsed.data.notes ?? `Status set to ${nextStatus}`,
       actor_id: user.id,
     });
+
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "edit_student") {
+    const parsed = z
+      .object({
+        studentId: z.string().uuid(),
+        full_name: z.string().min(2).max(150),
+        gender: z.enum(["male", "female"]),
+        dob: z.string().optional().or(z.literal("")),
+        address: z.string().max(300).optional().or(z.literal("")),
+        state: z.string().max(80).optional().or(z.literal("")),
+        lga: z.string().max(80).optional().or(z.literal("")),
+        email: z.string().email().optional().or(z.literal("")),
+        new_password: z.string().min(6).optional().or(z.literal("")),
+      })
+      .safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid student update." },
+        { status: 400 }
+      );
+    }
+
+    const admin = createAdminClient();
+    const { data: st, error: stErr } = await admin
+      .from("students")
+      .update({
+        full_name: parsed.data.full_name,
+        gender: parsed.data.gender,
+        dob: parsed.data.dob || null,
+        address: parsed.data.address || null,
+        state: parsed.data.state || null,
+        lga: parsed.data.lga || null,
+      })
+      .eq("id", parsed.data.studentId)
+      .select("profile_id")
+      .single();
+
+    if (stErr || !st) {
+      return NextResponse.json(
+        { error: stErr?.message ?? "Student not found." },
+        { status: 500 }
+      );
+    }
+
+    const profUpdate: Record<string, unknown> = {
+      full_name: parsed.data.full_name,
+    };
+    if (parsed.data.email) {
+      profUpdate.email = parsed.data.email.trim().toLowerCase();
+    }
+    await admin.from("profiles").update(profUpdate).eq("id", st.profile_id);
+
+    const authUpdate: { email?: string; password?: string } = {};
+    if (parsed.data.email) authUpdate.email = parsed.data.email.trim().toLowerCase();
+    if (parsed.data.new_password) authUpdate.password = parsed.data.new_password;
+
+    if (Object.keys(authUpdate).length > 0) {
+      const { error: authErr } = await admin.auth.admin.updateUserById(
+        st.profile_id,
+        authUpdate
+      );
+      if (authErr) {
+        return NextResponse.json({ error: authErr.message }, { status: 500 });
+      }
+    }
 
     return NextResponse.json({ ok: true });
   }

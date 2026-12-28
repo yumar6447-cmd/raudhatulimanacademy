@@ -2,6 +2,7 @@ import { requireRole } from "@/lib/auth/roles";
 import { getServerI18n } from "@/lib/i18n/server";
 import { createClient, getSchoolSettings } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/PortalShell";
+import { PortalProfileCard } from "@/components/PortalProfileCard";
 import { FacilitatorWorkspace } from "@/components/FacilitatorWorkspace";
 
 export default async function FacilitatorPortalPage() {
@@ -35,14 +36,17 @@ export default async function FacilitatorPortalPage() {
       schoolName={settings.school_name}
       logoUrl={settings.logo_url}
     >
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-brand-blue-900">
-          Entrepreneurship Facilitator Portal
-        </h1>
-        <p className="text-sm text-slate-600">
-          Record attendance, practical activities, and performance scores
-          (0–100%) for your assigned courses.
-        </p>
+      <div className="mb-6 space-y-5">
+        <div>
+          <h1 className="text-2xl font-bold text-amber-600">
+            Entrepreneurship Facilitator Portal
+          </h1>
+          <p className="text-sm text-slate-600">
+            Record attendance, practical activities, and performance scores
+            (0–100%) for your assigned courses.
+          </p>
+        </div>
+        <PortalProfileCard user={user} />
       </div>
 
       <FacilitatorWorkspace enrollments={enrollments} />

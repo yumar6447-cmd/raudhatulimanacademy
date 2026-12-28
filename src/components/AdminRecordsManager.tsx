@@ -8,6 +8,10 @@ interface StudentRow {
   admission_number: string;
   full_name: string;
   gender: string;
+  dob?: string | null;
+  address?: string | null;
+  state?: string | null;
+  lga?: string | null;
   status: string;
   archived_at: string | null;
 }
@@ -48,6 +52,9 @@ export function AdminRecordsManager({
   const [bulkFile, setBulkFile] = useState<File | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [editStudent, setEditStudent] = useState<StudentRow | null>(null);
+  const [editEmail, setEditEmail] = useState("");
+  const [editPassword, setEditPassword] = useState("");
 
   const visibleStudents = students.filter((st) => {
     if (statusFilter === "all") return true;
@@ -464,6 +471,17 @@ export function AdminRecordsManager({
                       <option value="withdrawn">Withdrawn</option>
                       <option value="graduated">Graduated</option>
                     </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditStudent(st);
+                        setEditEmail("");
+                        setEditPassword("");
+                      }}
+                      className="rounded-md border border-brand-blue-200 px-2 py-0.5 text-brand-blue-800 hover:bg-brand-blue-50"
+                    >
+                      Edit Info / Password
+                    </button>
                     {!st.archived_at && (
                       <button
                         type="button"
@@ -484,6 +502,122 @@ export function AdminRecordsManager({
             </tbody>
           </table>
         </div>
+
+        {editStudent && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await postJson(
+                {
+                  action: "edit_student",
+                  studentId: editStudent.id,
+                  full_name: editStudent.full_name,
+                  gender: editStudent.gender,
+                  dob: editStudent.dob ?? "",
+                  address: editStudent.address ?? "",
+                  state: editStudent.state ?? "",
+                  lga: editStudent.lga ?? "",
+                  email: editEmail,
+                  new_password: editPassword,
+                },
+                `Updated ${editStudent.full_name}'s details.`
+              );
+              setEditStudent(null);
+            }}
+            className="mt-5 grid gap-3 rounded-xl border border-brand-blue-200 bg-brand-blue-50/40 p-4 sm:grid-cols-3"
+          >
+            <div className="sm:col-span-3">
+              <h3 className="text-sm font-bold text-brand-blue-900">
+                Edit Student: {editStudent.full_name} ({editStudent.admission_number})
+              </h3>
+            </div>
+            <input
+              type="text"
+              required
+              value={editStudent.full_name}
+              onChange={(e) =>
+                setEditStudent({ ...editStudent, full_name: e.target.value })
+              }
+              placeholder="Full Name"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <select
+              value={editStudent.gender}
+              onChange={(e) =>
+                setEditStudent({ ...editStudent, gender: e.target.value })
+              }
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            >
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+            <input
+              type="date"
+              value={editStudent.dob ?? ""}
+              onChange={(e) =>
+                setEditStudent({ ...editStudent, dob: e.target.value })
+              }
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              value={editStudent.address ?? ""}
+              onChange={(e) =>
+                setEditStudent({ ...editStudent, address: e.target.value })
+              }
+              placeholder="Address"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              value={editStudent.state ?? ""}
+              onChange={(e) =>
+                setEditStudent({ ...editStudent, state: e.target.value })
+              }
+              placeholder="State"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              value={editStudent.lga ?? ""}
+              onChange={(e) =>
+                setEditStudent({ ...editStudent, lga: e.target.value })
+              }
+              placeholder="LGA"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <input
+              type="email"
+              value={editEmail}
+              onChange={(e) => setEditEmail(e.target.value)}
+              placeholder="New Login Email (optional)"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              minLength={6}
+              value={editPassword}
+              onChange={(e) => setEditPassword(e.target.value)}
+              placeholder="New Password (optional)"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <div className="flex gap-2 sm:col-span-3">
+              <button
+                type="submit"
+                className="rounded-xl bg-brand-blue-600 px-4 py-1.5 text-xs font-semibold text-white"
+              >
+                Save Student Changes
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditStudent(null)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-1.5 text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
       </section>
     </div>
   );

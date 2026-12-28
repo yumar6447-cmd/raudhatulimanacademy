@@ -1,7 +1,12 @@
+import Link from "next/link";
+import { Bell, CalendarDays, MessageSquare } from "lucide-react";
 import { requireRole } from "@/lib/auth/roles";
 import { getServerI18n } from "@/lib/i18n/server";
 import { createClient, getSchoolSettings } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/PortalShell";
+import { PortalProfileCard } from "@/components/PortalProfileCard";
+
+export const dynamic = "force-dynamic";
 
 export default async function StaffPortalPage() {
   const [user, { locale, dict }, settings] = await Promise.all([
@@ -11,18 +16,11 @@ export default async function StaffPortalPage() {
   ]);
 
   const supabase = await createClient();
-  const [{ data: announcements }, { data: leaves }] = await Promise.all([
-    supabase
-      .from("announcements")
-      .select("id, title, body, created_at")
-      .order("created_at", { ascending: false })
-      .limit(10),
-    supabase
-      .from("leave_requests")
-      .select("id, start_date, end_date, reason, status")
-      .eq("staff_id", user.id)
-      .order("created_at", { ascending: false }),
-  ]);
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("phone")
+    .eq("id", user.id)
+    .maybeSingle();
 
   return (
     <PortalShell
@@ -33,55 +31,47 @@ export default async function StaffPortalPage() {
       logoUrl={settings.logo_url}
     >
       <div className="space-y-6">
-        <div className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
-          <h1 className="text-2xl font-bold text-brand-blue-900">
-            Staff Portal
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            School announcements and your leave request history.
-          </p>
-        </div>
+        <PortalProfileCard user={user} phone={profile?.phone} />
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-brand-blue-900">
-              Announcements
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Link
+            href="/portal/staff/announcements"
+            className="rounded-xl border border-brand-blue-100 bg-white p-5 shadow-sm transition hover:border-brand-blue-300 hover:shadow-md"
+          >
+            <Bell className="h-7 w-7 text-brand-blue-600" />
+            <h2 className="mt-3 font-bold text-brand-blue-900">
+              Announcements →
             </h2>
-            {!announcements?.length ? (
-              <p className="mt-3 text-sm text-slate-600">No announcements.</p>
-            ) : (
-              <ul className="mt-3 space-y-3 text-sm">
-                {announcements.map((a) => (
-                  <li key={a.id} className="border-b border-slate-100 pb-2">
-                    <p className="font-semibold">{a.title}</p>
-                    <p className="text-xs text-slate-600">{a.body}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+            <p className="mt-1 text-xs text-slate-600">
+              View official school updates and notices.
+            </p>
+          </Link>
 
-          <section className="rounded-2xl border border-brand-green-100 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-bold text-brand-green-900">
-              My Leave Requests
+          <Link
+            href="/portal/staff/leave"
+            className="rounded-xl border border-brand-green-100 bg-white p-5 shadow-sm transition hover:border-brand-green-300 hover:shadow-md"
+          >
+            <CalendarDays className="h-7 w-7 text-brand-green-600" />
+            <h2 className="mt-3 font-bold text-brand-green-900">
+              Leave Requests →
             </h2>
-            {!leaves?.length ? (
-              <p className="mt-3 text-sm text-slate-600">
-                No leave requests submitted.
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-2 text-sm">
-                {leaves.map((l) => (
-                  <li key={l.id} className="flex justify-between border-b border-slate-100 pb-2">
-                    <span>
-                      {l.start_date} → {l.end_date}
-                    </span>
-                    <span className="font-semibold uppercase">{l.status}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+            <p className="mt-1 text-xs text-slate-600">
+              Submit and track your staff leave applications.
+            </p>
+          </Link>
+
+          <Link
+            href="/portal/chat"
+            className="rounded-xl border border-brand-blue-100 bg-white p-5 shadow-sm transition hover:border-brand-blue-300 hover:shadow-md"
+          >
+            <MessageSquare className="h-7 w-7 text-indigo-600" />
+            <h2 className="mt-3 font-bold text-brand-blue-900">
+              School Chat →
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Message assigned staff, parents, and students safely.
+            </p>
+          </Link>
         </div>
       </div>
     </PortalShell>

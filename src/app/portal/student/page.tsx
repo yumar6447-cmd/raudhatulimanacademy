@@ -130,7 +130,7 @@ export default async function StudentPortalPage() {
   const iconTiles = [
     {
       label: "Biodata",
-      href: "#biodata",
+      href: "/portal/student/biodata",
       icon: User,
       color: "text-brand-green-600 bg-brand-green-50",
     },
@@ -142,37 +142,37 @@ export default async function StudentPortalPage() {
     },
     {
       label: "Attendance",
-      href: "#attendance",
+      href: "/portal/student/attendance",
       icon: ClipboardList,
       color: "text-amber-600 bg-amber-50",
     },
     {
       label: "Homework",
-      href: "#activities",
+      href: "/portal/student/activities",
       icon: BookOpen,
       color: "text-orange-600 bg-orange-50",
     },
     {
       label: "Report Card",
-      href: student ? `/portal/report-card/${student.id}` : "#reports",
+      href: student ? `/portal/report-card/${student.id}` : "/portal/student/reports",
       icon: FileText,
       color: "text-blue-600 bg-blue-50",
     },
     {
       label: "Report Sheets",
-      href: "#reports",
+      href: "/portal/student/reports",
       icon: Download,
       color: "text-rose-600 bg-rose-50",
     },
     {
       label: "Receipts",
-      href: receipts?.[0] ? `/portal/receipts/${receipts[0].id}` : "#biodata",
+      href: receipts?.[0] ? `/portal/receipts/${receipts[0].id}` : "/portal/student/biodata",
       icon: Printer,
       color: "text-fuchsia-600 bg-fuchsia-50",
     },
     {
       label: "Entrepreneurship",
-      href: "#entrepreneurship",
+      href: "/portal/student/entrepreneurship",
       icon: Award,
       color: "text-teal-600 bg-teal-50",
     },
@@ -184,7 +184,7 @@ export default async function StudentPortalPage() {
     },
     {
       label: "Account Info",
-      href: "#biodata",
+      href: "/portal/student/biodata",
       icon: ShieldCheck,
       color: "text-emerald-700 bg-emerald-50",
     },
