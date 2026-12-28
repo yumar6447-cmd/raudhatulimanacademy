@@ -213,6 +213,8 @@ export async function POST(request: NextRequest) {
         custom_name: z.string().max(120).optional(),
         section_id: z.string().uuid().optional(),
         class_id: z.string().uuid().optional(),
+        section_ids: z.array(z.string().uuid()).optional(),
+        class_ids: z.array(z.string().uuid()).optional(),
         amount_naira: z.coerce.number().min(0),
       })
       .safeParse(body);
@@ -221,18 +223,64 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid fee structure." }, { status: 400 });
     }
 
-    const { error } = await supabase.from("fee_structures").insert({
-      session_id: parsed.data.session_id,
-      term_id: parsed.data.term_id,
-      fee_type: parsed.data.fee_type,
-      custom_name: parsed.data.custom_name || null,
-      section_id: parsed.data.section_id || null,
-      class_id: parsed.data.class_id || null,
-      amount_kobo: Math.round(parsed.data.amount_naira * 100),
-    });
+    const amountKobo = Math.round(parsed.data.amount_naira * 100);
+    const rowsToInsert: Array<{
+      session_id: string;
+      term_id: string;
+      fee_type: string;
+      custom_name: string | null;
+      section_id: string | null;
+      class_id: string | null;
+      amount_kobo: number;
+    }> = [];
+
+    const classIds = parsed.data.class_ids ?? [];
+    const sectionIds = parsed.data.section_ids ?? [];
+
+    if (classIds.length > 0) {
+      const { data: clsRows } = await supabase
+        .from("classes")
+        .select("id, section_id")
+        .in("id", classIds);
+      for (const c of clsRows ?? []) {
+        rowsToInsert.push({
+          session_id: parsed.data.session_id,
+          term_id: parsed.data.term_id,
+          fee_type: parsed.data.fee_type,
+          custom_name: parsed.data.custom_name || null,
+          section_id: c.section_id,
+          class_id: c.id,
+          amount_kobo: amountKobo,
+        });
+      }
+    } else if (sectionIds.length > 0) {
+      for (const sid of sectionIds) {
+        rowsToInsert.push({
+          session_id: parsed.data.session_id,
+          term_id: parsed.data.term_id,
+          fee_type: parsed.data.fee_type,
+          custom_name: parsed.data.custom_name || null,
+          section_id: sid,
+          class_id: null,
+          amount_kobo: amountKobo,
+        });
+      }
+    } else {
+      rowsToInsert.push({
+        session_id: parsed.data.session_id,
+        term_id: parsed.data.term_id,
+        fee_type: parsed.data.fee_type,
+        custom_name: parsed.data.custom_name || null,
+        section_id: parsed.data.section_id || null,
+        class_id: parsed.data.class_id || null,
+        amount_kobo: amountKobo,
+      });
+    }
+
+    const { error } = await supabase.from("fee_structures").insert(rowsToInsert);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, count: rowsToInsert.length });
   }
 
   if (action === "generate_invoice") {

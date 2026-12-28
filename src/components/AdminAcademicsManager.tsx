@@ -90,6 +90,20 @@ export function AdminAcademicsManager({
   const [editSubjSec, setEditSubjSec] = useState("");
   const [editSubjClass, setEditSubjClass] = useState("");
 
+  // Filters for Classes & Subjects
+  const [filterClassSec, setFilterClassSec] = useState("all");
+  const [filterSubjSec, setFilterSubjSec] = useState("all");
+  const [filterSubjClass, setFilterSubjClass] = useState("all");
+
+  const visibleClasses = classes.filter((c) =>
+    filterClassSec === "all" ? true : c.section_id === filterClassSec
+  );
+  const visibleSubjects = subjects.filter((sb) => {
+    if (filterSubjSec !== "all" && sb.section_id !== filterSubjSec) return false;
+    if (filterSubjClass !== "all" && sb.class_id !== filterSubjClass) return false;
+    return true;
+  });
+
   const secName = (id: string) => sections.find((s) => s.id === id)?.name ?? "Section";
   const clsName = (id: string) => classes.find((c) => c.id === id)?.name ?? "Class";
   const teacherName = (id: string) =>
@@ -427,7 +441,21 @@ export function AdminAcademicsManager({
             Classes ({classes.length})
           </h2>
           <ul className="mt-3 max-h-64 divide-y divide-slate-100 overflow-y-auto text-xs">
-            {classes.map((c) => (
+            <div className="mb-2 flex items-center justify-end gap-2 text-xs">
+              <select
+                value={filterClassSec}
+                onChange={(e) => setFilterClassSec(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+              >
+                <option value="all">All Sections</option>
+                {sections.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {visibleClasses.map((c) => (
               <li key={c.id} className="flex items-center justify-between py-2">
                 <span>
                   <strong>{c.name}</strong> · {secName(c.section_id)}
@@ -513,11 +541,48 @@ export function AdminAcademicsManager({
         </section>
 
         <section className="rounded-2xl border border-brand-green-100 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-brand-green-900">
-            Subjects ({subjects.length})
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-brand-green-900">
+              Subjects ({visibleSubjects.length})
+            </h2>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <select
+                value={filterSubjSec}
+                onChange={(e) => {
+                  setFilterSubjSec(e.target.value);
+                  setFilterSubjClass("all");
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+              >
+                <option value="all">All Sections</option>
+                {sections.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={filterSubjClass}
+                onChange={(e) => setFilterSubjClass(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+              >
+                <option value="all">All Classes</option>
+                {classes
+                  .filter((c) =>
+                    filterSubjSec === "all"
+                      ? true
+                      : c.section_id === filterSubjSec
+                  )
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
           <ul className="mt-3 max-h-64 divide-y divide-slate-100 overflow-y-auto text-xs">
-            {subjects.map((sb) => (
+            {visibleSubjects.map((sb) => (
               <li key={sb.id} className="flex items-center justify-between py-2">
                 <span>
                   <strong>{sb.name}</strong> · {secName(sb.section_id)}

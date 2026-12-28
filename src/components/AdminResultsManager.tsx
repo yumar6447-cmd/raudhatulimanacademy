@@ -18,6 +18,10 @@ interface ResultRow {
   id: string;
   studentName: string;
   subjectName: string;
+  sectionName?: string;
+  className?: string;
+  section_id?: string;
+  class_id?: string;
   total: number;
   grade: string;
   status: string;
@@ -40,6 +44,27 @@ export function AdminResultsManager({
   const [sectionId, setSectionId] = useState(sections[0]?.id ?? "");
   const [bulkSectionId, setBulkSectionId] = useState(sections[0]?.id ?? "");
   const [bulkClassId, setBulkClassId] = useState(classes[0]?.id ?? "");
+  // Results table filters (Section, Class, Subject, Grade, Status)
+  const [filterResSec, setFilterResSec] = useState("all");
+  const [filterResClass, setFilterResClass] = useState("all");
+  const [filterResSubj, setFilterResSubj] = useState("all");
+  const [filterResGrade, setFilterResGrade] = useState("all");
+  const [filterResStatus, setFilterResStatus] = useState("all");
+
+  const uniqueSubjects = Array.from(
+    new Set(results.map((r) => r.subjectName))
+  ).sort();
+  const uniqueGrades = Array.from(
+    new Set(results.map((r) => r.grade))
+  ).sort();
+  const visibleResults = results.filter((r) => {
+    if (filterResSec !== "all" && r.section_id !== filterResSec) return false;
+    if (filterResClass !== "all" && r.class_id !== filterResClass) return false;
+    if (filterResSubj !== "all" && r.subjectName !== filterResSubj) return false;
+    if (filterResGrade !== "all" && r.grade !== filterResGrade) return false;
+    if (filterResStatus !== "all" && r.status !== filterResStatus) return false;
+    return true;
+  });
   const [ca1, setCa1] = useState(20);
   const [ca2, setCa2] = useState(20);
   const [exam, setExam] = useState(60);
@@ -258,25 +283,100 @@ export function AdminResultsManager({
         </div>
       </section>
 
-      {/* Result Approval & Publishing Queue */}
+      {/* Result Approval & Publishing Queue with Section / Class / Subject / Grade / Status Filters */}
       <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-bold text-brand-blue-900">
-          Results Review &amp; Publishing
-        </h2>
-        {results.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-brand-blue-900">
+            Results Review &amp; Publishing ({visibleResults.length})
+          </h2>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <select
+              value={filterResSec}
+              onChange={(e) => {
+                setFilterResSec(e.target.value);
+                setFilterResClass("all");
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+            >
+              <option value="all">All Sections</option>
+              {sections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={filterResClass}
+              onChange={(e) => setFilterResClass(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+            >
+              <option value="all">All Classes</option>
+              {classes
+                .filter((c) =>
+                  filterResSec === "all" ? true : c.section_id === filterResSec
+                )
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+            <select
+              value={filterResSubj}
+              onChange={(e) => setFilterResSubj(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+            >
+              <option value="all">All Subjects</option>
+              {uniqueSubjects.map((sb) => (
+                <option key={sb} value={sb}>
+                  {sb}
+                </option>
+              ))}
+            </select>
+            <select
+              value={filterResGrade}
+              onChange={(e) => setFilterResGrade(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+            >
+              <option value="all">All Grades</option>
+              {uniqueGrades.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+            <select
+              value={filterResStatus}
+              onChange={(e) => setFilterResStatus(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+            >
+              <option value="all">All Statuses</option>
+              <option value="draft">Draft</option>
+              <option value="submitted">Submitted</option>
+              <option value="approved">Approved</option>
+              <option value="published">Published</option>
+            </select>
+          </div>
+        </div>
+        {visibleResults.length === 0 ? (
           <p className="mt-3 text-sm text-slate-600">
-            No results entered by teachers yet.
+            No results match the selected filters.
           </p>
         ) : (
           <ul className="mt-4 divide-y divide-slate-100 text-xs">
-            {results.map((r) => (
+            {visibleResults.map((r) => (
               <li
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-2 py-2.5"
               >
                 <span>
-                  <strong>{r.studentName}</strong> — {r.subjectName}:{" "}
-                  <strong>{r.total}</strong> ({r.grade}) ·{" "}
+                  <strong>{r.studentName}</strong>
+                  {r.sectionName || r.className ? (
+                    <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                      {r.sectionName ?? ""} {r.className ? `— ${r.className}` : ""}
+                    </span>
+                  ) : null}{" "}
+                  — {r.subjectName}: <strong>{r.total}</strong> ({r.grade}) ·{" "}
                   <span className="uppercase">{r.status}</span>
                 </span>
                 <div className="flex gap-1.5">

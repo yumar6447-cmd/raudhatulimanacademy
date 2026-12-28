@@ -10,8 +10,10 @@ export async function loadFeesData() {
   const [
     { data: session },
     { data: term },
+    { data: sections },
     { data: students },
     { data: classes },
+    { data: feeStructures },
     { data: enrollments },
     { data: invoices },
     { data: payments },
@@ -24,12 +26,18 @@ export async function loadFeesData() {
       .eq("is_current", true)
       .maybeSingle(),
     supabase.from("terms").select("id").eq("is_current", true).maybeSingle(),
+    supabase.from("sections").select("id, name, slug").order("name"),
     supabase
       .from("students")
       .select("id, admission_number, full_name")
       .eq("status", "active")
       .order("full_name"),
     supabase.from("classes").select("id, name, section_id").order("name"),
+    supabase
+      .from("fee_structures")
+      .select("id, fee_type, custom_name, section_id, class_id, amount_kobo, is_active")
+      .order("created_at", { ascending: false })
+      .limit(200),
     supabase
       .from("student_enrollments")
       .select("student_id, class_id")
@@ -51,6 +59,7 @@ export async function loadFeesData() {
       .limit(30),
   ]);
 
+  const secMap = new Map((sections ?? []).map((s) => [s.id, s.name]));
   const classMap = new Map((classes ?? []).map((c) => [c.id, c.name]));
   const studentClassesMap = new Map<string, { ids: string[]; names: string[] }>();
   for (const e of enrollments ?? []) {
@@ -70,7 +79,22 @@ export async function loadFeesData() {
   return {
     currentSessionId: session?.id ?? null,
     currentTermId: term?.id ?? null,
-    classes: (classes ?? []).map((c) => ({ id: c.id, name: c.name })),
+    sections: (sections ?? []).map((s) => ({ id: s.id, name: s.name })),
+    classes: (classes ?? []).map((c) => ({
+      id: c.id,
+      name: c.name,
+      section_id: c.section_id,
+    })),
+    feeStructures: (feeStructures ?? []).map((f) => ({
+      id: f.id,
+      fee_type: f.fee_type,
+      custom_name: f.custom_name,
+      section_id: f.section_id,
+      class_id: f.class_id,
+      sectionName: f.section_id ? secMap.get(f.section_id) ?? "Section" : "All Sections",
+      className: f.class_id ? classMap.get(f.class_id) ?? "Class" : "All Classes",
+      amount_kobo: Number(f.amount_kobo ?? 0),
+    })),
     students: (students ?? []).map((s) => ({
       ...s,
       classIds: studentClassesMap.get(s.id)?.ids ?? [],

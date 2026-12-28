@@ -13,9 +13,26 @@ interface StudentOption {
   classNames?: string[];
 }
 
+interface SectionOption {
+  id: string;
+  name: string;
+}
+
 interface ClassOption {
   id: string;
   name: string;
+  section_id?: string;
+}
+
+interface FeeStructureRow {
+  id: string;
+  fee_type: string;
+  custom_name: string | null;
+  section_id: string | null;
+  class_id: string | null;
+  sectionName: string;
+  className: string;
+  amount_kobo: number;
 }
 
 interface InvoiceRow {
@@ -48,7 +65,9 @@ export function FeesWorkspace({
   isAdmin,
   currentSessionId,
   currentTermId,
+  sections = [],
   classes = [],
+  feeStructures = [],
   students,
   invoices,
   payments,
@@ -57,7 +76,9 @@ export function FeesWorkspace({
   isAdmin: boolean;
   currentSessionId: string | null;
   currentTermId: string | null;
+  sections?: SectionOption[];
   classes?: ClassOption[];
+  feeStructures?: FeeStructureRow[];
   students: StudentOption[];
   invoices: InvoiceRow[];
   payments: PaymentRow[];
@@ -66,10 +87,27 @@ export function FeesWorkspace({
   const router = useRouter();
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Fee structure form (Admin)
+  // Fee structure form (Admin) with Multi-Select Sections & Classes
   const [feeType, setFeeType] = useState("reg_1_section");
   const [customName, setCustomName] = useState("");
   const [feeAmount, setFeeAmount] = useState("");
+  const [feeSecIds, setFeeSecIds] = useState<string[]>([]);
+  const [feeClassIds, setFeeClassIds] = useState<string[]>([]);
+
+  // Fee schedule filters
+  const [filterFeeSec, setFilterFeeSec] = useState("all");
+  const [filterFeeClass, setFilterFeeClass] = useState("all");
+  const [filterFeeType, setFilterFeeType] = useState("all");
+
+  const visibleFeeStructures = feeStructures.filter((f) => {
+    const secOk =
+      filterFeeSec === "all" ? true : f.section_id === filterFeeSec;
+    const clsOk =
+      filterFeeClass === "all" ? true : f.class_id === filterFeeClass;
+    const typeOk =
+      filterFeeType === "all" ? true : f.fee_type === filterFeeType;
+    return secOk && clsOk && typeOk;
+  });
 
   // Bulk Add School Fee / Penalty / Extra Fee (Multi-select Classes & Students)
   const [bulkCategory, setBulkCategory] = useState<
@@ -184,52 +222,275 @@ export function FeesWorkspace({
                   fee_type: feeType,
                   custom_name: customName,
                   amount_naira: feeAmount,
+                  section_ids: feeSecIds,
+                  class_ids: feeClassIds,
                 },
-                "Fee breakdown saved."
+                "Separate fee breakdown(s) saved."
               );
               setCustomName("");
               setFeeAmount("");
+              setFeeSecIds([]);
+              setFeeClassIds([]);
             }}
-            className="mt-4 grid gap-3 sm:grid-cols-4"
+            className="mt-4 space-y-3"
           >
-            <select
-              value={feeType}
-              onChange={(e) => setFeeType(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value="reg_1_section">1-Section Registration</option>
-              <option value="reg_2_sections">2-Section Package Reg</option>
-              <option value="reg_3_sections">3-Section Package Reg</option>
-              <option value="returning_student">Returning Student Fee</option>
-              <option value="western">Western Education Fee</option>
-              <option value="islamiyya">Islamiyya Fee</option>
-              <option value="tahfiz">Tahfiz Fee</option>
-              <option value="book">Book Fee</option>
-              <option value="other">Other (Uniform/Exam/etc.)</option>
-            </select>
-            <input
-              type="text"
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              placeholder="Label (e.g. Uniform / Books)"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              type="number"
-              required
-              min={0}
-              value={feeAmount}
-              onChange={(e) => setFeeAmount(e.target.value)}
-              placeholder="Amount (₦)"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              className="rounded-xl bg-brand-blue-600 px-4 py-2 text-sm font-semibold text-white"
-            >
-              Add Fee Item
-            </button>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <select
+                value={feeType}
+                onChange={(e) => setFeeType(e.target.value)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="reg_1_section">1-Section Registration</option>
+                <option value="reg_2_sections">2-Section Package Reg</option>
+                <option value="reg_3_sections">3-Section Package Reg</option>
+                <option value="returning_student">Returning Student Fee</option>
+                <option value="western">Western Education Fee</option>
+                <option value="islamiyya">Islamiyya Fee</option>
+                <option value="tahfiz">Tahfiz Fee</option>
+                <option value="book">Book Fee</option>
+                <option value="other">Other (Uniform/Exam/etc.)</option>
+              </select>
+              <input
+                type="text"
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                placeholder="Label (e.g. Uniform / Books)"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="number"
+                required
+                min={0}
+                value={feeAmount}
+                onChange={(e) => setFeeAmount(e.target.value)}
+                placeholder="Amount (₦)"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-brand-blue-600 px-4 py-2 text-sm font-semibold text-white"
+              >
+                Add Separate Fee
+              </button>
+            </div>
+
+            {/* Multi-select Sections & Classes so each gets its own fee */}
+            {(sections.length > 0 || classes.length > 0) && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {sections.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                    <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-slate-700">
+                        Separate by Section ({feeSecIds.length} selected)
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFeeSecIds(sections.map((s) => s.id))
+                          }
+                          className="font-semibold text-brand-blue-700 hover:underline"
+                        >
+                          All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFeeSecIds([])}
+                          className="text-slate-500 hover:underline"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {sections.map((s) => {
+                        const checked = feeSecIds.includes(s.id);
+                        return (
+                          <label
+                            key={s.id}
+                            className={`flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-[11px] ${
+                              checked
+                                ? "border-brand-blue-400 bg-brand-blue-50 font-semibold text-brand-blue-900"
+                                : "border-slate-200 bg-white text-slate-700"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setFeeSecIds((prev) => [...prev, s.id]);
+                                } else {
+                                  setFeeSecIds((prev) =>
+                                    prev.filter((id) => id !== s.id)
+                                  );
+                                }
+                              }}
+                            />
+                            {s.name}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {classes.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                    <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-slate-700">
+                        Separate by Class ({feeClassIds.length} selected)
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFeeClassIds(classes.map((c) => c.id))
+                          }
+                          className="font-semibold text-brand-blue-700 hover:underline"
+                        >
+                          All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFeeClassIds([])}
+                          className="text-slate-500 hover:underline"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                      {classes.map((c) => {
+                        const checked = feeClassIds.includes(c.id);
+                        return (
+                          <label
+                            key={c.id}
+                            className={`flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-[11px] ${
+                              checked
+                                ? "border-brand-green-400 bg-brand-green-50 font-semibold text-brand-green-900"
+                                : "border-slate-200 bg-white text-slate-700"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setFeeClassIds((prev) => [...prev, c.id]);
+                                } else {
+                                  setFeeClassIds((prev) =>
+                                    prev.filter((id) => id !== c.id)
+                                  );
+                                }
+                              }}
+                            />
+                            {c.name}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </form>
+
+          {/* Separated Fee Breakdown Table with Section / Class / Type Filters */}
+          {feeStructures.length > 0 && (
+            <div className="mt-5 border-t border-slate-100 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-brand-blue-900">
+                  All Fees Separated by Section &amp; Class (
+                  {visibleFeeStructures.length})
+                </h3>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <select
+                    value={filterFeeSec}
+                    onChange={(e) => {
+                      setFilterFeeSec(e.target.value);
+                      setFilterFeeClass("all");
+                    }}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+                  >
+                    <option value="all">All Sections</option>
+                    {sections.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={filterFeeClass}
+                    onChange={(e) => setFilterFeeClass(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+                  >
+                    <option value="all">All Classes</option>
+                    {classes
+                      .filter((c) =>
+                        filterFeeSec === "all"
+                          ? true
+                          : c.section_id === filterFeeSec
+                      )
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </select>
+                  <select
+                    value={filterFeeType}
+                    onChange={(e) => setFilterFeeType(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1"
+                  >
+                    <option value="all">All Fee Types</option>
+                    <option value="reg_1_section">1-Section Reg</option>
+                    <option value="reg_2_sections">2-Section Reg</option>
+                    <option value="reg_3_sections">3-Section Reg</option>
+                    <option value="returning_student">Returning</option>
+                    <option value="western">Western</option>
+                    <option value="islamiyya">Islamiyya</option>
+                    <option value="tahfiz">Tahfiz</option>
+                    <option value="book">Books</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+              </div>
+              <div className="mt-2 max-h-60 overflow-auto rounded-xl border border-slate-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 bg-slate-50 text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2">Section</th>
+                      <th className="px-3 py-2">Class</th>
+                      <th className="px-3 py-2">Type</th>
+                      <th className="px-3 py-2">Label</th>
+                      <th className="px-3 py-2 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {visibleFeeStructures.map((f) => (
+                      <tr key={f.id}>
+                        <td className="px-3 py-1.5 font-semibold text-brand-blue-900">
+                          {f.sectionName}
+                        </td>
+                        <td className="px-3 py-1.5 text-slate-700">
+                          {f.className}
+                        </td>
+                        <td className="px-3 py-1.5 uppercase text-slate-500">
+                          {f.fee_type.replace(/_/g, " ")}
+                        </td>
+                        <td className="px-3 py-1.5 text-slate-800">
+                          {f.custom_name ?? "—"}
+                        </td>
+                        <td className="px-3 py-1.5 text-right font-mono font-bold text-brand-green-800">
+                          ₦{(f.amount_kobo / 100).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <div className="mt-4 border-t border-slate-100 pt-4">
             <p className="text-xs font-semibold text-slate-700">

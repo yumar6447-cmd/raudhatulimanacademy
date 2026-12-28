@@ -25,11 +25,14 @@ export default async function AdminResultsPage() {
       supabase
         .from("results")
         .select(
-          "id, total, grade, status, students(full_name), subjects(name)"
+          "id, total, grade, status, section_id, class_id, subject_id, students(full_name), subjects(name)"
         )
         .order("updated_at", { ascending: false })
-        .limit(100),
+        .limit(200),
     ]);
+
+  const secMap = new Map((sections ?? []).map((s) => [s.id, s.name]));
+  const clsMap = new Map((classes ?? []).map((c) => [c.id, c.name]));
 
   const results = (rawResults ?? []).map((r) => {
     const st = r.students as unknown as { full_name: string } | null;
@@ -38,6 +41,10 @@ export default async function AdminResultsPage() {
       id: r.id,
       studentName: st?.full_name ?? "Student",
       subjectName: sb?.name ?? "Subject",
+      sectionName: secMap.get(r.section_id) ?? "Section",
+      className: clsMap.get(r.class_id) ?? "Class",
+      section_id: r.section_id,
+      class_id: r.class_id,
       total: Number(r.total),
       grade: r.grade,
       status: r.status,
