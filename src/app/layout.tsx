@@ -4,6 +4,7 @@ import { getServerI18n } from "@/lib/i18n/server";
 import { getSchoolSettings } from "@/lib/supabase/server";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { LogoWatermark } from "@/components/LogoWatermark";
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
   title: "Raudhatul Iman Academy — School Management System",
@@ -27,6 +28,7 @@ export default async function RootLayout({
         <LogoWatermark logoUrl={settings.logo_url} />
         <ServiceWorkerRegister />
         <div className="relative z-10">{children}</div>
+        <Analytics />
       </body>
     </html>
   );
