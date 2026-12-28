@@ -467,7 +467,6 @@ CREATE POLICY "school_assets_admin_update" ON storage.objects
 CREATE POLICY "school_assets_admin_delete" ON storage.objects
   FOR DELETE USING (bucket_id = 'school-assets' AND public.is_admin());
 
-
 -- === 0002_phase2_cms.sql ===
 -- ============================================================================
 -- Raudhatul Iman Academy â€” Phase 2 Public Website & CMS Schema
@@ -634,7 +633,6 @@ INSERT INTO public.cms_faqs (question, answer, sort_order, is_published) VALUES
    2, true)
 ON CONFLICT DO NOTHING;
 
-
 -- === 0003_phase3_registration.sql ===
 -- ============================================================================
 -- Raudhatul Iman Academy â€” Phase 3 Registration, Applications & Lifecycle
@@ -708,7 +706,6 @@ CREATE POLICY "lifecycle_read" ON public.student_lifecycle_logs
   );
 CREATE POLICY "lifecycle_admin_write" ON public.student_lifecycle_logs
   FOR INSERT WITH CHECK (public.is_admin());
-
 
 -- === 0004_phase4_academics_attendance.sql ===
 -- ============================================================================
@@ -902,7 +899,6 @@ CREATE POLICY "announcements_admin" ON public.announcements FOR ALL USING (publi
 CREATE POLICY "leave_read" ON public.leave_requests FOR SELECT USING (staff_id = auth.uid() OR public.is_admin());
 CREATE POLICY "leave_insert" ON public.leave_requests FOR INSERT WITH CHECK (staff_id = auth.uid());
 CREATE POLICY "leave_admin" ON public.leave_requests FOR UPDATE USING (public.is_admin()) WITH CHECK (public.is_admin());
-
 
 -- === 0005_phase5_fees_payments.sql ===
 -- ============================================================================
@@ -1100,7 +1096,6 @@ CREATE POLICY "receipts_read" ON public.receipts
 CREATE POLICY "receipts_write" ON public.receipts
   FOR INSERT WITH CHECK (public.is_admin() OR public.is_bursar());
 
-
 -- === 0006_phase6_results_tahfiz.sql ===
 -- ============================================================================
 -- Raudhatul Iman Academy â€” Phase 6 Results, Report Cards & Tahfiz Tracking
@@ -1269,7 +1264,6 @@ CREATE POLICY "tahfiz_write" ON public.tahfiz_logs
     public.is_admin() OR public.is_teacher_of_student(student_id)
   );
 
-
 -- === 0007_phase7_entrepreneurship.sql ===
 -- ============================================================================
 -- Raudhatul Iman Academy â€” Phase 7 Entrepreneurship Courses, Progress & Certificates
@@ -1373,7 +1367,6 @@ CREATE POLICY "cp_facilitator_write" ON public.course_progress
       WHERE ce.id = course_progress.enrollment_id AND cf.facilitator_id = auth.uid()
     )
   );
-
 
 -- === 0008_phase8_chat_notifications_vacancies.sql ===
 -- ============================================================================
@@ -1559,7 +1552,6 @@ CREATE POLICY "vacancy_apps_public_insert" ON public.vacancy_applications
 CREATE POLICY "vacancy_apps_admin" ON public.vacancy_applications
   FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
 
-
 -- === 0009_phase10_enhancements.sql ===
 -- ============================================================================
 -- Raudhatul Iman Academy â€” Phase 10 Enhancements:
@@ -1631,7 +1623,6 @@ CREATE POLICY "reg_requests_public_insert" ON public.account_registration_reques
 
 CREATE POLICY "reg_requests_admin_all" ON public.account_registration_requests
   FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
-
 
 -- === 0010_phase11_portals_leadership.sql ===
 -- ============================================================================
@@ -1711,4 +1702,14 @@ SELECT * FROM (VALUES
   ('[PLACEHOLDER: Entrepreneurship Coordinator Name]', 'Entrepreneurship Coordinator', 'Skills & Vocational Training', 'Coordinates Shop Maker, Tailor, and practical entrepreneurship courses.', 7, true)
 ) AS v(full_name, rank_title, department, bio, sort_order, is_published)
 WHERE NOT EXISTS (SELECT 1 FROM public.school_leadership);
+
+-- === 0011_phase12_avatars.sql ===
+-- Phase 12: Add avatar_url on profiles for Staff, Parent, and Student profile pictures
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS avatar_url text;
+
+-- Ensure school-assets bucket exists and is public for avatars/logos
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('school-assets', 'school-assets', true)
+ON CONFLICT (id) DO NOTHING;
 

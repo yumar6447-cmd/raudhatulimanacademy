@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { createClient, getSchoolSettings } from "@/lib/supabase/server";
 import { getCurrentUserContext } from "@/lib/auth/roles";
 import { SchoolLogo } from "@/components/SchoolLogo";
+import { SchoolBankDetailsCard } from "@/components/SchoolBankDetailsCard";
 
 export default async function ReceiptViewPage({
   params,
@@ -102,7 +103,11 @@ export default async function ReceiptViewPage({
           </div>
         </dl>
 
-        <div className="mt-8 flex items-center justify-between border-t border-slate-200 pt-4">
+        <div className="mt-6">
+          <SchoolBankDetailsCard compact />
+        </div>
+
+        <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4">
           <div className="text-xs text-slate-500">
             <p>Ref: {payment.provider_reference}</p>
             <p>Issued: {new Date(receipt.issued_at).toLocaleString()}</p>

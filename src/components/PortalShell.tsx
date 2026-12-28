@@ -40,6 +40,7 @@ const ROLE_MENUS: Record<UserRole, SidebarLink[]> = {
   student: [
     { href: "/portal/student", label: "Dashboard", icon: LayoutDashboard },
     { href: "/portal/student/biodata", label: "Student Biodata", icon: Users },
+    { href: "/portal/student/fees", label: "My Fees & Bank", icon: CreditCard },
     { href: "/portal/student/attendance", label: "Attendance", icon: ClipboardList },
     { href: "/portal/student/activities", label: "Homework & Lessons", icon: BookOpen },
     { href: "/portal/student/reports", label: "Report Sheets", icon: FileText },

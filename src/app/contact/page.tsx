@@ -1,5 +1,6 @@
 import { PublicShell } from "@/components/PublicShell";
 import { ContactForm } from "@/components/ContactForm";
+import { SchoolBankDetailsCard } from "@/components/SchoolBankDetailsCard";
 import { getSchoolSettings } from "@/lib/supabase/server";
 
 export default async function ContactPage() {
@@ -46,6 +47,8 @@ export default async function ContactPage() {
               </div>
             </dl>
           </div>
+
+          <SchoolBankDetailsCard compact />
 
           <div className="rounded-2xl border border-brand-blue-100 bg-brand-blue-50/50 p-6 text-xs text-slate-600">
             [PLACEHOLDER: Embedded school map will appear once the school address

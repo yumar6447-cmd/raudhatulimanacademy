@@ -11,6 +11,8 @@ export async function loadFeesData() {
     { data: session },
     { data: term },
     { data: students },
+    { data: classes },
+    { data: enrollments },
     { data: invoices },
     { data: payments },
     { data: receipts },
@@ -27,6 +29,11 @@ export async function loadFeesData() {
       .select("id, admission_number, full_name")
       .eq("status", "active")
       .order("full_name"),
+    supabase.from("classes").select("id, name, section_id").order("name"),
+    supabase
+      .from("student_enrollments")
+      .select("student_id, class_id")
+      .eq("is_active", true),
     supabase
       .from("invoices")
       .select("id, invoice_number, student_id, total_kobo, paid_kobo, status")
@@ -44,13 +51,31 @@ export async function loadFeesData() {
       .limit(30),
   ]);
 
+  const classMap = new Map((classes ?? []).map((c) => [c.id, c.name]));
+  const studentClassesMap = new Map<string, { ids: string[]; names: string[] }>();
+  for (const e of enrollments ?? []) {
+    if (!e.class_id) continue;
+    const entry = studentClassesMap.get(e.student_id) ?? { ids: [], names: [] };
+    if (!entry.ids.includes(e.class_id)) {
+      entry.ids.push(e.class_id);
+      const cname = classMap.get(e.class_id);
+      if (cname) entry.names.push(cname);
+    }
+    studentClassesMap.set(e.student_id, entry);
+  }
+
   const stMap = new Map((students ?? []).map((s) => [s.id, s.full_name]));
   const rcpMap = new Map((receipts ?? []).map((r) => [r.payment_id, r.id]));
 
   return {
     currentSessionId: session?.id ?? null,
     currentTermId: term?.id ?? null,
-    students: students ?? [],
+    classes: (classes ?? []).map((c) => ({ id: c.id, name: c.name })),
+    students: (students ?? []).map((s) => ({
+      ...s,
+      classIds: studentClassesMap.get(s.id)?.ids ?? [],
+      classNames: studentClassesMap.get(s.id)?.names ?? [],
+    })),
     invoices: (invoices ?? []).map((i) => ({
       ...i,
       studentName: stMap.get(i.student_id) ?? "Student",

@@ -13,13 +13,51 @@ export default async function AdminRecordsPage() {
   ]);
 
   const supabase = await createClient();
-  const { data: students } = await supabase
-    .from("students")
-    .select(
-      "id, admission_number, full_name, gender, dob, address, state, lga, status, archived_at"
-    )
-    .order("created_at", { ascending: false })
-    .limit(100);
+  const [
+    { data: students },
+    { data: sections },
+    { data: classes },
+    { data: enrollments },
+  ] = await Promise.all([
+    supabase
+      .from("students")
+      .select(
+        "id, admission_number, full_name, gender, dob, address, state, lga, status, archived_at"
+      )
+      .order("created_at", { ascending: false })
+      .limit(300),
+    supabase.from("sections").select("id, name, slug").order("name"),
+    supabase.from("classes").select("id, name, section_id").order("name"),
+    supabase
+      .from("student_enrollments")
+      .select("student_id, class_id, section_id")
+      .eq("is_active", true),
+  ]);
+
+  const classMap = new Map((classes ?? []).map((c) => [c.id, c.name]));
+  const enrollmentMap = new Map<
+    string,
+    { classIds: string[]; classNames: string[] }
+  >();
+  for (const e of enrollments ?? []) {
+    if (!e.class_id) continue;
+    const entry = enrollmentMap.get(e.student_id) ?? {
+      classIds: [],
+      classNames: [],
+    };
+    if (!entry.classIds.includes(e.class_id)) {
+      entry.classIds.push(e.class_id);
+      const cname = classMap.get(e.class_id);
+      if (cname) entry.classNames.push(cname);
+    }
+    enrollmentMap.set(e.student_id, entry);
+  }
+
+  const enrichedStudents = (students ?? []).map((s) => ({
+    ...s,
+    classIds: enrollmentMap.get(s.id)?.classIds ?? [],
+    classNames: enrollmentMap.get(s.id)?.classNames ?? [],
+  }));
 
   return (
     <PortalShell
@@ -35,8 +73,8 @@ export default async function AdminRecordsPage() {
             Student &amp; Staff Registration &amp; Records
           </h1>
           <p className="text-sm text-slate-600">
-            Direct registration, Excel/CSV bulk import, and student lifecycle
-            management.
+            Direct registration, Excel/CSV bulk import, class filtering, class
+            changes, and student lifecycle management.
           </p>
         </div>
         <Link
@@ -47,7 +85,11 @@ export default async function AdminRecordsPage() {
         </Link>
       </div>
 
-      <AdminRecordsManager students={students ?? []} />
+      <AdminRecordsManager
+        students={enrichedStudents}
+        sections={sections ?? []}
+        classes={classes ?? []}
+      />
     </PortalShell>
   );
 }

@@ -34,6 +34,7 @@ export interface UserContext {
   role: UserRole;
   status: "active" | "suspended" | "archived";
   aal: "aal1" | "aal2";
+  avatarUrl?: string | null;
 }
 
 export async function getCurrentUserContext(): Promise<UserContext | null> {
@@ -46,11 +47,20 @@ export async function getCurrentUserContext(): Promise<UserContext | null> {
 
   if (!user) return null;
 
-  const { data: profile } = await supabase
+  let { data: profile } = await supabase
     .from("profiles")
-    .select("full_name, email, role, status")
+    .select("full_name, email, role, status, avatar_url")
     .eq("id", user.id)
     .single();
+
+  if (!profile) {
+    const fallback = await supabase
+      .from("profiles")
+      .select("full_name, email, role, status")
+      .eq("id", user.id)
+      .single();
+    profile = fallback.data ? { ...fallback.data, avatar_url: null } : null;
+  }
 
   if (!profile) return null;
 
@@ -64,6 +74,7 @@ export async function getCurrentUserContext(): Promise<UserContext | null> {
     role: profile.role as UserRole,
     status: profile.status,
     aal: (aalData?.currentLevel as "aal1" | "aal2") ?? "aal1",
+    avatarUrl: (profile as { avatar_url?: string | null }).avatar_url ?? null,
   };
 }
 

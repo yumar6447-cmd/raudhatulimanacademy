@@ -17,6 +17,7 @@ import { createClient, getSchoolSettings } from "@/lib/supabase/server";
 import { getStudentDashboardConfig } from "@/lib/portal/config";
 import { PortalShell } from "@/components/PortalShell";
 import { StudentPhotoUploader } from "@/components/StudentPhotoUploader";
+import { SchoolBankDetailsCard } from "@/components/SchoolBankDetailsCard";
 import { EntrepreneurshipEnrolPanel } from "@/components/EntrepreneurshipEnrolPanel";
 
 const STATUS_BADGE: Record<string, string> = {
@@ -68,6 +69,7 @@ export default async function StudentPortalPage() {
     { data: entEnrollments },
     { data: reportSheets },
     { data: receipts },
+    { data: invoices },
   ] = student
     ? await Promise.all([
         supabase
@@ -107,6 +109,10 @@ export default async function StudentPortalPage() {
           .eq("student_id", student.id)
           .order("issued_at", { ascending: false })
           .limit(5),
+        supabase
+          .from("invoices")
+          .select("id, total_kobo, paid_kobo")
+          .eq("student_id", student.id),
       ])
     : [
         { data: [] },
@@ -116,7 +122,18 @@ export default async function StudentPortalPage() {
         { data: [] },
         { data: [] },
         { data: [] },
+        { data: [] },
       ];
+
+  const totalFeesBilled = (invoices ?? []).reduce(
+    (s, i) => s + Number(i.total_kobo ?? 0),
+    0
+  );
+  const totalFeesPaid = (invoices ?? []).reduce(
+    (s, i) => s + Number(i.paid_kobo ?? 0),
+    0
+  );
+  const totalFeesBalance = Math.max(0, totalFeesBilled - totalFeesPaid);
 
   const enrolledSummary = (enrollments ?? [])
     .map((e) => {
@@ -188,6 +205,12 @@ export default async function StudentPortalPage() {
       icon: ShieldCheck,
       color: "text-emerald-700 bg-emerald-50",
     },
+    {
+      label: "My Fees & Bank",
+      href: "/portal/student/fees",
+      icon: Printer,
+      color: "text-amber-700 bg-amber-50",
+    },
   ];
 
   return (
@@ -199,6 +222,37 @@ export default async function StudentPortalPage() {
       logoUrl={settings.logo_url}
     >
       <div className="space-y-6">
+        {/* School Fees Quick Summary + Official Bank Details */}
+        {student && (
+          <section className="space-y-3 rounded-xl border border-brand-green/25 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-brand-blue-900">
+                  My School Fees Summary
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Total Billed:{" "}
+                  <strong>₦{(totalFeesBilled / 100).toLocaleString()}</strong> ·
+                  Paid:{" "}
+                  <strong className="text-brand-green-700">
+                    ₦{(totalFeesPaid / 100).toLocaleString()}
+                  </strong>{" "}
+                  · Balance:{" "}
+                  <strong className="text-amber-700">
+                    ₦{(totalFeesBalance / 100).toLocaleString()}
+                  </strong>
+                </p>
+              </div>
+              <Link
+                href="/portal/student/fees"
+                className="rounded-lg bg-brand-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-blue-700"
+              >
+                View Full Fee Breakdown →
+              </Link>
+            </div>
+            <SchoolBankDetailsCard compact />
+          </section>
+        )}
         {/* Institutional Dashboard Header Card (matching reference screenshot) */}
         <section
           id="biodata"

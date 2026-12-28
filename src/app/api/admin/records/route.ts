@@ -334,6 +334,66 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === "change_class_bulk") {
+    const parsed = z
+      .object({
+        student_ids: z.array(z.string().uuid()).min(1),
+        section_id: z.string().uuid(),
+        class_id: z.string().uuid(),
+      })
+      .safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Select at least one student, a section, and a class." },
+        { status: 400 }
+      );
+    }
+
+    const admin = createAdminClient();
+    const { data: session } = await admin
+      .from("academic_sessions")
+      .select("id")
+      .eq("is_current", true)
+      .maybeSingle();
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "No active academic session found." },
+        { status: 400 }
+      );
+    }
+
+    let updated = 0;
+    for (const studentId of parsed.data.student_ids) {
+      const { data: existing } = await admin
+        .from("student_enrollments")
+        .select("id")
+        .eq("student_id", studentId)
+        .eq("section_id", parsed.data.section_id)
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (existing) {
+        await admin
+          .from("student_enrollments")
+          .update({ class_id: parsed.data.class_id })
+          .eq("id", existing.id);
+      } else {
+        await admin.from("student_enrollments").insert({
+          student_id: studentId,
+          section_id: parsed.data.section_id,
+          class_id: parsed.data.class_id,
+          session_id: session.id,
+          is_active: true,
+        });
+      }
+      updated++;
+    }
+
+    return NextResponse.json({ ok: true, count: updated });
+  }
+
   if (action === "archive_student") {
     const parsed = archiveSchema.safeParse(body);
     if (!parsed.success) {

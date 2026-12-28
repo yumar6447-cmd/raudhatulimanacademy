@@ -517,5 +517,127 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === "add_bulk_fee") {
+    if (user.role !== "admin") {
+      return NextResponse.json(
+        { error: "Only Admin can add school fees, penalties, or extra fees." },
+        { status: 403 }
+      );
+    }
+
+    const parsed = z
+      .object({
+        session_id: z.string().uuid(),
+        term_id: z.string().uuid(),
+        student_ids: z.array(z.string().uuid()).optional().default([]),
+        class_ids: z.array(z.string().uuid()).optional().default([]),
+        description: z.string().min(2).max(160),
+        category: z.enum(["school_fee", "penalty", "extra", "book", "other"]),
+        amount_naira: z.coerce.number().positive(),
+      })
+      .safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Provide a valid description, category, and positive amount." },
+        { status: 400 }
+      );
+    }
+
+    const admin = createAdminClient();
+    const targetStudentIds = new Set<string>(parsed.data.student_ids);
+
+    if (parsed.data.class_ids.length > 0) {
+      const { data: enrollments } = await admin
+        .from("student_enrollments")
+        .select("student_id")
+        .in("class_id", parsed.data.class_ids)
+        .eq("is_active", true);
+      for (const e of enrollments ?? []) {
+        targetStudentIds.add(e.student_id);
+      }
+    }
+
+    if (targetStudentIds.size === 0) {
+      return NextResponse.json(
+        { error: "Select at least one class (with active students) or student." },
+        { status: 400 }
+      );
+    }
+
+    const amountKobo = Math.round(parsed.data.amount_naira * 100);
+    let updatedCount = 0;
+
+    for (const studentId of targetStudentIds) {
+      let { data: inv } = await admin
+        .from("invoices")
+        .select("id, subtotal_kobo, discount_kobo, total_kobo, paid_kobo, status")
+        .eq("student_id", studentId)
+        .eq("session_id", parsed.data.session_id)
+        .eq("term_id", parsed.data.term_id)
+        .maybeSingle();
+
+      if (!inv) {
+        const invNum = `INV-${new Date().getFullYear()}-${crypto
+          .randomBytes(3)
+          .toString("hex")
+          .toUpperCase()}`;
+        const { data: created, error: invErr } = await admin
+          .from("invoices")
+          .insert({
+            invoice_number: invNum,
+            student_id: studentId,
+            session_id: parsed.data.session_id,
+            term_id: parsed.data.term_id,
+            subtotal_kobo: 0,
+            discount_kobo: 0,
+            total_kobo: 0,
+            paid_kobo: 0,
+            status: "issued",
+            issued_by: user.id,
+          })
+          .select("id, subtotal_kobo, discount_kobo, total_kobo, paid_kobo, status")
+          .single();
+        if (invErr || !created) continue;
+        inv = created;
+      }
+
+      const { error: itemErr } = await admin.from("invoice_items").insert({
+        invoice_id: inv.id,
+        description: parsed.data.description,
+        category: parsed.data.category,
+        amount_kobo: amountKobo,
+      });
+      if (itemErr) continue;
+
+      const newSubtotal = Number(inv.subtotal_kobo ?? 0) + amountKobo;
+      const newTotal = Math.max(0, newSubtotal - Number(inv.discount_kobo ?? 0));
+      const paidKobo = Number(inv.paid_kobo ?? 0);
+      const newStatus =
+        paidKobo >= newTotal && newTotal > 0
+          ? "paid"
+          : paidKobo > 0
+          ? "partial"
+          : "issued";
+
+      await admin
+        .from("invoices")
+        .update({
+          subtotal_kobo: newSubtotal,
+          total_kobo: newTotal,
+          status: newStatus,
+        })
+        .eq("id", inv.id);
+
+      updatedCount++;
+    }
+
+    return NextResponse.json({
+      ok: true,
+      count: updatedCount,
+      amount_naira: parsed.data.amount_naira,
+    });
+  }
+
   return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
 }

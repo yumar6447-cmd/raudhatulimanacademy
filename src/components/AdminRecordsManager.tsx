@@ -14,12 +14,30 @@ interface StudentRow {
   lga?: string | null;
   status: string;
   archived_at: string | null;
+  classIds?: string[];
+  classNames?: string[];
+}
+
+interface SectionOption {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+interface ClassOption {
+  id: string;
+  name: string;
+  section_id: string;
 }
 
 export function AdminRecordsManager({
   students,
+  sections = [],
+  classes = [],
 }: {
   students: StudentRow[];
+  sections?: SectionOption[];
+  classes?: ClassOption[];
 }) {
   const router = useRouter();
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -52,14 +70,30 @@ export function AdminRecordsManager({
   const [bulkFile, setBulkFile] = useState<File | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [classFilter, setClassFilter] = useState<string>("all");
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [targetSectionId, setTargetSectionId] = useState<string>(
+    sections[0]?.id ?? ""
+  );
+  const [targetClassId, setTargetClassId] = useState<string>(
+    classes[0]?.id ?? ""
+  );
   const [editStudent, setEditStudent] = useState<StudentRow | null>(null);
   const [editEmail, setEditEmail] = useState("");
   const [editPassword, setEditPassword] = useState("");
 
   const visibleStudents = students.filter((st) => {
-    if (statusFilter === "all") return true;
-    if (statusFilter === "archived") return Boolean(st.archived_at);
-    return !st.archived_at && st.status === statusFilter;
+    const statusOk =
+      statusFilter === "all"
+        ? true
+        : statusFilter === "archived"
+        ? Boolean(st.archived_at)
+        : !st.archived_at && st.status === statusFilter;
+    const classOk =
+      classFilter === "all"
+        ? true
+        : (st.classIds ?? []).includes(classFilter);
+    return statusOk && classOk;
   });
 
   async function postJson(body: Record<string, unknown>, msg: string) {
@@ -404,31 +438,137 @@ export function AdminRecordsManager({
       <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold text-brand-blue-900">
-            Student Records &amp; Status ({visibleStudents.length})
+            Student Records, Class Filter &amp; Status ({visibleStudents.length})
           </h2>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
-          >
-            <option value="all">All Statuses</option>
-            <option value="new">New Student</option>
-            <option value="active">Active</option>
-            <option value="returning">Returning</option>
-            <option value="promoted">Promoted</option>
-            <option value="transferred">Transferred</option>
-            <option value="suspended">Suspended</option>
-            <option value="withdrawn">Withdrawn</option>
-            <option value="graduated">Graduated</option>
-            <option value="archived">Archived</option>
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+            >
+              <option value="all">All Classes</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+            >
+              <option value="all">All Statuses</option>
+              <option value="new">New Student</option>
+              <option value="active">Active</option>
+              <option value="returning">Returning</option>
+              <option value="promoted">Promoted</option>
+              <option value="transferred">Transferred</option>
+              <option value="suspended">Suspended</option>
+              <option value="withdrawn">Withdrawn</option>
+              <option value="graduated">Graduated</option>
+              <option value="archived">Archived</option>
+            </select>
+          </div>
         </div>
+
+        {/* Multi-Select Bulk Change Class Bar */}
+        {classes.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-brand-blue-200 bg-brand-blue-50/60 p-3 text-xs">
+            <span className="font-bold text-brand-blue-900">
+              {selectedStudentIds.length} student(s) selected → Change Class:
+            </span>
+            <select
+              value={targetSectionId}
+              onChange={(e) => {
+                const nextSec = e.target.value;
+                setTargetSectionId(nextSec);
+                const firstInSec = classes.find((c) => c.section_id === nextSec);
+                if (firstInSec) setTargetClassId(firstInSec.id);
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            >
+              {sections.map((sec) => (
+                <option key={sec.id} value={sec.id}>
+                  {sec.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={targetClassId}
+              onChange={(e) => setTargetClassId(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            >
+              {classes
+                .filter((c) =>
+                  targetSectionId ? c.section_id === targetSectionId : true
+                )
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              disabled={selectedStudentIds.length === 0 || !targetClassId}
+              onClick={async () => {
+                await postJson(
+                  {
+                    action: "change_class_bulk",
+                    student_ids: selectedStudentIds,
+                    section_id: targetSectionId,
+                    class_id: targetClassId,
+                  },
+                  `Moved ${selectedStudentIds.length} student(s) to selected class.`
+                );
+                setSelectedStudentIds([]);
+              }}
+              className="rounded-lg bg-brand-green-600 px-3 py-1.5 font-semibold text-white hover:bg-brand-green-700 disabled:opacity-50"
+            >
+              Move Selected to Class
+            </button>
+          </div>
+        )}
+
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 text-slate-600">
               <tr>
+                <th className="py-2 pr-2">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all visible students"
+                    checked={
+                      visibleStudents.length > 0 &&
+                      visibleStudents.every((s) =>
+                        selectedStudentIds.includes(s.id)
+                      )
+                    }
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedStudentIds(
+                          Array.from(
+                            new Set([
+                              ...selectedStudentIds,
+                              ...visibleStudents.map((s) => s.id),
+                            ])
+                          )
+                        );
+                      } else {
+                        const visSet = new Set(
+                          visibleStudents.map((s) => s.id)
+                        );
+                        setSelectedStudentIds((prev) =>
+                          prev.filter((id) => !visSet.has(id))
+                        );
+                      }
+                    }}
+                  />
+                </th>
                 <th className="py-2 pr-3">Admission No</th>
                 <th className="py-2 pr-3">Full Name</th>
+                <th className="py-2 pr-3">Class(es)</th>
                 <th className="py-2 pr-3">Gender</th>
                 <th className="py-2 pr-3">Status</th>
                 <th className="py-2">Change Status / Lifecycle</th>
@@ -437,10 +577,44 @@ export function AdminRecordsManager({
             <tbody className="divide-y divide-slate-100">
               {visibleStudents.map((st) => (
                 <tr key={st.id}>
+                  <td className="py-2.5 pr-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${st.full_name}`}
+                      checked={selectedStudentIds.includes(st.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedStudentIds((prev) => [...prev, st.id]);
+                        } else {
+                          setSelectedStudentIds((prev) =>
+                            prev.filter((id) => id !== st.id)
+                          );
+                        }
+                      }}
+                    />
+                  </td>
                   <td className="py-2.5 pr-3 font-mono font-semibold">
                     {st.admission_number}
                   </td>
                   <td className="py-2.5 pr-3">{st.full_name}</td>
+                  <td className="py-2.5 pr-3">
+                    {(st.classNames ?? []).length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {(st.classNames ?? []).map((cn) => (
+                          <span
+                            key={cn}
+                            className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
+                          >
+                            {cn}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">
+                        Unassigned
+                      </span>
+                    )}
+                  </td>
                   <td className="py-2.5 pr-3 capitalize">{st.gender}</td>
                   <td className="py-2.5 pr-3">
                     <span className="rounded-full bg-brand-blue-50 px-2.5 py-0.5 text-[10px] font-bold uppercase text-brand-blue-900">
