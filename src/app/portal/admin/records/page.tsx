@@ -31,7 +31,7 @@ export default async function AdminRecordsPage() {
     supabase
       .from("student_enrollments")
       .select("student_id, class_id, section_id")
-      .eq("is_active", true),
+      .eq("status", "active"),
   ]);
 
   const classMap = new Map((classes ?? []).map((c) => [c.id, c.name]));

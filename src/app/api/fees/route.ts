@@ -600,7 +600,7 @@ export async function POST(request: NextRequest) {
         .from("student_enrollments")
         .select("student_id")
         .in("class_id", parsed.data.class_ids)
-        .eq("is_active", true);
+        .eq("status", "active");
       for (const e of enrollments ?? []) {
         targetStudentIds.add(e.student_id);
       }

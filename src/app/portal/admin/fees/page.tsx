@@ -41,7 +41,7 @@ export async function loadFeesData() {
     supabase
       .from("student_enrollments")
       .select("student_id, class_id")
-      .eq("is_active", true),
+      .eq("status", "active"),
     supabase
       .from("invoices")
       .select("id, invoice_number, student_id, total_kobo, paid_kobo, status")

@@ -14,6 +14,7 @@ const directStudentSchema = z.object({
   full_name: z.string().min(2),
   gender: z.enum(["male", "female"]),
   sections: z.array(z.enum(["western", "islamiyya", "tahfiz"])).min(1),
+  requested_classes: z.record(z.string()).optional(),
   student_email: z.string().email().optional().or(z.literal("")),
   student_password: z.string().min(6).optional().or(z.literal("")),
   parent_email: z.string().email(),
@@ -174,6 +175,7 @@ export async function POST(request: NextRequest) {
           full_name: parsed.data.full_name,
           gender: parsed.data.gender,
           sections: parsed.data.sections,
+          requested_classes: parsed.data.requested_classes,
           student_email: parsed.data.student_email || undefined,
           student_password: parsed.data.student_password || undefined,
           parent: {
@@ -392,6 +394,35 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === "quick_add_class") {
+    const parsed = z
+      .object({
+        section_id: z.string().uuid(),
+        name: z.string().min(2).max(80),
+      })
+      .safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Select a section and enter a valid class name." },
+        { status: 400 }
+      );
+    }
+    const admin = createAdminClient();
+    const { data: createdClass, error } = await admin
+      .from("classes")
+      .insert({
+        section_id: parsed.data.section_id,
+        name: parsed.data.name.trim(),
+        is_active: true,
+      })
+      .select("id, name, section_id")
+      .single();
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, createdClass });
+  }
+
   if (action === "change_class_bulk") {
     const parsed = z
       .object({
@@ -409,15 +440,22 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = createAdminClient();
-    const { data: session } = await admin
-      .from("academic_sessions")
-      .select("id")
-      .eq("is_current", true)
-      .maybeSingle();
+    const [{ data: session }, { data: term }] = await Promise.all([
+      admin
+        .from("academic_sessions")
+        .select("id")
+        .eq("is_current", true)
+        .maybeSingle(),
+      admin
+        .from("terms")
+        .select("id")
+        .eq("is_current", true)
+        .maybeSingle(),
+    ]);
 
-    if (!session) {
+    if (!session || !term) {
       return NextResponse.json(
-        { error: "No active academic session found." },
+        { error: "No active academic session or term found." },
         { status: 400 }
       );
     }
@@ -429,13 +467,14 @@ export async function POST(request: NextRequest) {
         .select("id")
         .eq("student_id", studentId)
         .eq("section_id", parsed.data.section_id)
-        .eq("is_active", true)
+        .eq("session_id", session.id)
+        .eq("term_id", term.id)
         .maybeSingle();
 
       if (existing) {
         await admin
           .from("student_enrollments")
-          .update({ class_id: parsed.data.class_id })
+          .update({ class_id: parsed.data.class_id, status: "active" })
           .eq("id", existing.id);
       } else {
         await admin.from("student_enrollments").insert({
@@ -443,7 +482,8 @@ export async function POST(request: NextRequest) {
           section_id: parsed.data.section_id,
           class_id: parsed.data.class_id,
           session_id: session.id,
-          is_active: true,
+          term_id: term.id,
+          status: "active",
         });
       }
       updated++;

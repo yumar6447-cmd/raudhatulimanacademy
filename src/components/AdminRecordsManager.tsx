@@ -56,11 +56,16 @@ export function AdminRecordsManager({
   const [sName, setSName] = useState("");
   const [sGender, setSGender] = useState<"male" | "female">("male");
   const [sSections, setSSections] = useState<string[]>(["western"]);
+  const [sClasses, setSClasses] = useState<Record<string, string>>({});
   const [sEmail, setSEmail] = useState("");
   const [sPassword, setSPassword] = useState("");
   const [pName, setPName] = useState("");
   const [pEmail, setPEmail] = useState("");
   const [pPhone, setPPhone] = useState("");
+
+  // Quick Add Student Class state
+  const [newClassSecId, setNewClassSecId] = useState(sections[0]?.id ?? "");
+  const [newClassName, setNewClassName] = useState("");
 
   // Direct Staff state
   const [staffName, setStaffName] = useState("");
@@ -234,6 +239,7 @@ export function AdminRecordsManager({
                   full_name: sName,
                   gender: sGender,
                   sections: sSections,
+                  requested_classes: sClasses,
                   student_email: sEmail,
                   student_password: sPassword,
                   parent_name: pName,
@@ -283,23 +289,60 @@ export function AdminRecordsManager({
               <option value="male">Male</option>
               <option value="female">Female</option>
             </select>
-            <div className="flex flex-wrap gap-3 text-xs">
-              {["western", "islamiyya", "tahfiz"].map((sec) => (
-                <label key={sec} className="inline-flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={sSections.includes(sec)}
-                    onChange={() =>
-                      setSSections((prev) =>
-                        prev.includes(sec)
-                          ? prev.filter((x) => x !== sec)
-                          : [...prev, sec]
-                      )
-                    }
-                  />
-                  {sec}
-                </label>
-              ))}
+            <div className="space-y-2 text-xs">
+              {["western", "islamiyya", "tahfiz"].map((secSlug) => {
+                const secObj = sections.find(
+                  (s) => s.slug.toLowerCase() === secSlug
+                );
+                const secClasses = secObj
+                  ? classes.filter((c) => c.section_id === secObj.id)
+                  : [];
+                const checked = sSections.includes(secSlug);
+                return (
+                  <div
+                    key={secSlug}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-1.5"
+                  >
+                    <label className="inline-flex items-center gap-1.5 font-semibold capitalize">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setSSections((prev) =>
+                            prev.includes(secSlug)
+                              ? prev.filter((x) => x !== secSlug)
+                              : [...prev, secSlug]
+                          )
+                        }
+                      />
+                      {secSlug}
+                    </label>
+                    {checked && (
+                      <select
+                        value={sClasses[secSlug] ?? ""}
+                        onChange={(e) =>
+                          setSClasses((prev) => ({
+                            ...prev,
+                            [secSlug]: e.target.value,
+                          }))
+                        }
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                      >
+                        <option value="">
+                          {secClasses.length > 0
+                            ? `Select ${secSlug} class...`
+                            : "No classes yet"}
+                        </option>
+                        {secClasses.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
             </div>
             <input
               type="text"
@@ -471,6 +514,55 @@ export function AdminRecordsManager({
             </select>
           </div>
         </div>
+
+        {/* Quick Add Student Class */}
+        {sections.length > 0 && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!newClassName.trim()) return;
+              await postJson(
+                {
+                  action: "quick_add_class",
+                  section_id: newClassSecId || sections[0]?.id,
+                  name: newClassName.trim(),
+                },
+                `Class "${newClassName.trim()}" added.`
+              );
+              setNewClassName("");
+            }}
+            className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-brand-green-200 bg-brand-green-50/50 p-3 text-xs"
+          >
+            <span className="font-bold text-brand-green-900">
+              Add Student Class:
+            </span>
+            <select
+              value={newClassSecId}
+              onChange={(e) => setNewClassSecId(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            >
+              {sections.map((sec) => (
+                <option key={sec.id} value={sec.id}>
+                  {sec.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              required
+              value={newClassName}
+              onChange={(e) => setNewClassName(e.target.value)}
+              placeholder="e.g. JSS 1 / Primary 3 / Halaqah A"
+              className="min-w-[180px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <button
+              type="submit"
+              className="rounded-lg bg-brand-blue-600 px-3.5 py-1.5 font-semibold text-white hover:bg-brand-blue-700"
+            >
+              + Add Class
+            </button>
+          </form>
+        )}
 
         {/* Multi-Select Bulk Change Class Bar */}
         {classes.length > 0 && (
