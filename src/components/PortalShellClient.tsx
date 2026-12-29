@@ -136,7 +136,7 @@ export function PortalShellClient({
   const isHomeDashboard = pathname === homeHref;
 
   return (
-    <div className="min-h-screen bg-slate-50/80">
+    <div className="min-h-screen bg-slate-100">
       {/* Top Bar with ☰ Menu, Logo, Back Space & Sign Out */}
       <header className="sticky top-0 z-40 bg-brand-green-800 text-white shadow-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
