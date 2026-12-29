@@ -37,18 +37,29 @@ export default async function AdminRecordsPage() {
   const classMap = new Map((classes ?? []).map((c) => [c.id, c.name]));
   const enrollmentMap = new Map<
     string,
-    { classIds: string[]; classNames: string[] }
+    {
+      classIds: string[];
+      classNames: string[];
+      sectionClasses: Array<{ section_id: string; class_id: string }>;
+    }
   >();
   for (const e of enrollments ?? []) {
     if (!e.class_id) continue;
     const entry = enrollmentMap.get(e.student_id) ?? {
       classIds: [],
       classNames: [],
+      sectionClasses: [],
     };
     if (!entry.classIds.includes(e.class_id)) {
       entry.classIds.push(e.class_id);
       const cname = classMap.get(e.class_id);
       if (cname) entry.classNames.push(cname);
+    }
+    if (e.section_id) {
+      entry.sectionClasses.push({
+        section_id: e.section_id,
+        class_id: e.class_id,
+      });
     }
     enrollmentMap.set(e.student_id, entry);
   }
@@ -57,6 +68,7 @@ export default async function AdminRecordsPage() {
     ...s,
     classIds: enrollmentMap.get(s.id)?.classIds ?? [],
     classNames: enrollmentMap.get(s.id)?.classNames ?? [],
+    sectionClasses: enrollmentMap.get(s.id)?.sectionClasses ?? [],
   }));
 
   return (

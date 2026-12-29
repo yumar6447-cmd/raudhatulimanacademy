@@ -283,6 +283,14 @@ export async function POST(request: NextRequest) {
         account_status: z.enum(["active", "suspended"]).optional(),
         parent_name: z.string().max(150).optional().or(z.literal("")),
         parent_phone: z.string().max(40).optional().or(z.literal("")),
+        enrollments: z
+          .array(
+            z.object({
+              section_id: z.string().uuid(),
+              class_id: z.string().uuid(),
+            })
+          )
+          .optional(),
       })
       .safeParse(body);
 
@@ -376,6 +384,71 @@ export async function POST(request: NextRequest) {
         if (parsed.data.parent_name?.trim()) pUpdate.full_name = parsed.data.parent_name.trim();
         if (parsed.data.parent_phone?.trim()) pUpdate.phone = parsed.data.parent_phone.trim();
         await admin.from("profiles").update(pUpdate).eq("id", link.parent_id);
+      }
+    }
+
+    // Add, Edit, or Change registered student's classes per section
+    if (parsed.data.enrollments) {
+      const [{ data: session }, { data: term }] = await Promise.all([
+        admin
+          .from("academic_sessions")
+          .select("id")
+          .eq("is_current", true)
+          .maybeSingle(),
+        admin
+          .from("terms")
+          .select("id")
+          .eq("is_current", true)
+          .maybeSingle(),
+      ]);
+
+      if (session && term) {
+        const wantedSecIds = new Set(
+          parsed.data.enrollments.map((e) => e.section_id)
+        );
+        // Remove active enrollments for unchecked sections
+        const { data: currentEnrs } = await admin
+          .from("student_enrollments")
+          .select("id, section_id")
+          .eq("student_id", parsed.data.studentId)
+          .eq("session_id", session.id)
+          .eq("term_id", term.id);
+
+        for (const cur of currentEnrs ?? []) {
+          if (!wantedSecIds.has(cur.section_id)) {
+            await admin
+              .from("student_enrollments")
+              .delete()
+              .eq("id", cur.id);
+          }
+        }
+
+        for (const item of parsed.data.enrollments) {
+          const { data: existing } = await admin
+            .from("student_enrollments")
+            .select("id")
+            .eq("student_id", parsed.data.studentId)
+            .eq("section_id", item.section_id)
+            .eq("session_id", session.id)
+            .eq("term_id", term.id)
+            .maybeSingle();
+
+          if (existing) {
+            await admin
+              .from("student_enrollments")
+              .update({ class_id: item.class_id, status: "active" })
+              .eq("id", existing.id);
+          } else {
+            await admin.from("student_enrollments").insert({
+              student_id: parsed.data.studentId,
+              section_id: item.section_id,
+              class_id: item.class_id,
+              session_id: session.id,
+              term_id: term.id,
+              status: "active",
+            });
+          }
+        }
       }
     }
 

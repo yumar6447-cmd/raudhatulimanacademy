@@ -16,6 +16,7 @@ interface StudentRow {
   archived_at: string | null;
   classIds?: string[];
   classNames?: string[];
+  sectionClasses?: Array<{ section_id: string; class_id: string }>;
 }
 
 interface SectionOption {
@@ -86,6 +87,9 @@ export function AdminRecordsManager({
   const [editStudent, setEditStudent] = useState<StudentRow | null>(null);
   const [editEmail, setEditEmail] = useState("");
   const [editPassword, setEditPassword] = useState("");
+  const [editSectionClasses, setEditSectionClasses] = useState<
+    Record<string, string>
+  >({});
 
   const visibleStudents = students.filter((st) => {
     const statusOk =
@@ -743,10 +747,15 @@ export function AdminRecordsManager({
                         setEditStudent(st);
                         setEditEmail("");
                         setEditPassword("");
+                        const mapped: Record<string, string> = {};
+                        for (const sc of st.sectionClasses ?? []) {
+                          mapped[sc.section_id] = sc.class_id;
+                        }
+                        setEditSectionClasses(mapped);
                       }}
                       className="rounded-md border border-brand-blue-200 px-2 py-0.5 text-brand-blue-800 hover:bg-brand-blue-50"
                     >
-                      Edit Info / Password
+                      Edit Info / Class / Password
                     </button>
                     {!st.archived_at ? (
                       <>
@@ -819,8 +828,14 @@ export function AdminRecordsManager({
                   lga: editStudent.lga ?? "",
                   email: editEmail,
                   new_password: editPassword,
+                  enrollments: Object.entries(editSectionClasses)
+                    .filter(([, classId]) => Boolean(classId))
+                    .map(([section_id, class_id]) => ({
+                      section_id,
+                      class_id,
+                    })),
                 },
-                `Updated ${editStudent.full_name}'s details.`
+                `Updated ${editStudent.full_name}'s details & class.`
               );
               setEditStudent(null);
             }}
@@ -914,6 +929,51 @@ export function AdminRecordsManager({
               placeholder="New Password (optional)"
               className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
             />
+            {sections.length > 0 && (
+              <div className="space-y-2 rounded-xl border border-brand-green-200 bg-white p-3 sm:col-span-3">
+                <p className="text-xs font-bold text-brand-green-900">
+                  Add / Edit / Change Student Class(es)
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {sections.map((sec) => {
+                    const secClasses = classes.filter(
+                      (c) => c.section_id === sec.id
+                    );
+                    const currentClsId = editSectionClasses[sec.id] ?? "";
+                    return (
+                      <div
+                        key={sec.id}
+                        className="rounded-lg border border-slate-200 bg-slate-50/70 p-2 text-xs"
+                      >
+                        <p className="mb-1 font-semibold text-slate-800">
+                          {sec.name}
+                        </p>
+                        <select
+                          value={currentClsId}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditSectionClasses((prev) => {
+                              const next = { ...prev };
+                              if (val) next[sec.id] = val;
+                              else delete next[sec.id];
+                              return next;
+                            });
+                          }}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                        >
+                          <option value="">Not enrolled in {sec.name}</option>
+                          {secClasses.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="flex gap-2 sm:col-span-3">
               <button
                 type="submit"
