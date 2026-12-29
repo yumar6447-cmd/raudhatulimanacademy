@@ -1744,12 +1744,12 @@ CREATE INDEX IF NOT EXISTS idx_user_roles_active ON public.user_roles(user_id, s
 
 -- Backfill existing profiles.role as active appointments (idempotent)
 INSERT INTO public.user_roles (user_id, role, status, notes)
-SELECT p.id, p.role, 'active', 'Backfilled from primary profile role'
+SELECT p.id, p.role::text, 'active', 'Backfilled from primary profile role'
 FROM public.profiles p
 WHERE p.role IS NOT NULL
   AND NOT EXISTS (
     SELECT 1 FROM public.user_roles ur
-    WHERE ur.user_id = p.id AND ur.role = p.role AND ur.status = 'active'
+    WHERE ur.user_id = p.id AND ur.role = p.role::text AND ur.status = 'active'
   );
 
 ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
