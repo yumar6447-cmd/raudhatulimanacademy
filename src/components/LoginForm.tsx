@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Dictionary } from "@/lib/i18n/config";
+import { PasswordInput } from "@/components/PasswordInput";
 
 interface LoginFormProps {
   portalType: "student" | "parent" | "staff";
@@ -19,8 +20,8 @@ export function LoginForm({
   initialError,
 }: LoginFormProps) {
   const router = useRouter();
-  const [email, setEmail] = useState("yumar6447@gmail.com");
-  const [password, setPassword] = useState("@BabaAliEditor");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(
     initialError === "suspended" ? dict.auth.suspended : null
@@ -64,16 +65,16 @@ export function LoginForm({
 
   const signUpHref =
     portalType === "student"
-      ? "/register/student"
+      ? "/admissions"
       : portalType === "parent"
       ? "/admissions"
       : "/register";
 
   const signUpLabel =
     portalType === "student"
-      ? "Student Sign Up"
+      ? "Student Registration"
       : portalType === "parent"
-      ? "Parent / Student Admissions"
+      ? "Student Registration"
       : "Staff / Teacher / Bursar Sign Up";
 
   return (
@@ -116,6 +117,7 @@ export function LoginForm({
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            placeholder="name@example.com"
             className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-brand-blue-600 focus:outline-none"
           />
         </div>
@@ -127,16 +129,17 @@ export function LoginForm({
           >
             {dict.auth.passwordLabel}
           </label>
-          <input
-            id="password"
-            type="password"
-            required
-            minLength={6}
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-brand-blue-600 focus:outline-none"
-          />
+          <div className="mt-1">
+            <PasswordInput
+              id="password"
+              required
+              minLength={6}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+            />
+          </div>
         </div>
 
         <button

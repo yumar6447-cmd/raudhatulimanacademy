@@ -1,10 +1,13 @@
-import Link from "next/link";
-import { ClipboardList, FileText, MessageSquare } from "lucide-react";
+import { Award, ClipboardList, FileText, MessageSquare } from "lucide-react";
 import { requireRole } from "@/lib/auth/roles";
 import { getServerI18n } from "@/lib/i18n/server";
 import { createClient, getSchoolSettings } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/PortalShell";
 import { PortalProfileCard } from "@/components/PortalProfileCard";
+import {
+  DashboardIconGrid,
+  type DashboardGridItem,
+} from "@/components/DashboardIconGrid";
 
 export const dynamic = "force-dynamic";
 
@@ -16,16 +19,20 @@ export default async function TeacherPortalPage() {
   ]);
 
   const supabase = await createClient();
-  const [{ data: profile }, { data: rawAssignments }, { data: sections }, { data: classes }] =
-    await Promise.all([
-      supabase.from("profiles").select("phone").eq("id", user.id).maybeSingle(),
-      supabase
-        .from("teacher_assignments")
-        .select("id, section_id, class_id")
-        .eq("teacher_id", user.id),
-      supabase.from("sections").select("id, name"),
-      supabase.from("classes").select("id, name"),
-    ]);
+  const [
+    { data: profile },
+    { data: rawAssignments },
+    { data: sections },
+    { data: classes },
+  ] = await Promise.all([
+    supabase.from("profiles").select("phone").eq("id", user.id).maybeSingle(),
+    supabase
+      .from("teacher_assignments")
+      .select("id, section_id, class_id")
+      .eq("teacher_id", user.id),
+    supabase.from("sections").select("id, name"),
+    supabase.from("classes").select("id, name"),
+  ]);
 
   const secMap = new Map((sections ?? []).map((s) => [s.id, s.name]));
   const clsMap = new Map((classes ?? []).map((c) => [c.id, c.name]));
@@ -36,6 +43,41 @@ export default async function TeacherPortalPage() {
         clsMap.get(a.class_id) ?? "Class"
       }`
   );
+
+  const cards: DashboardGridItem[] = [
+    {
+      href: "/portal/teacher/attendance",
+      label: "Attendance & Lessons",
+      description: "Mark attendance, homework & attachments",
+      icon: ClipboardList,
+      tone: "blue",
+    },
+    {
+      href: "/portal/teacher/results",
+      label: "Results & Tahfiz",
+      description: "Scores, Tahfiz logs & report sheets",
+      icon: FileText,
+      tone: "green",
+    },
+    {
+      href: "/portal/chat",
+      label: "Parent & Student Chat",
+      description: "Safe class communication",
+      icon: MessageSquare,
+      tone: "indigo",
+    },
+  ];
+
+  // If this teacher also holds Facilitator appointment, add its tool right in the combined grid
+  if (user.roles.includes("facilitator")) {
+    cards.push({
+      href: "/portal/facilitator",
+      label: "Facilitator Portal",
+      description: "Entrepreneurship courses & scores",
+      icon: Award,
+      tone: "amber",
+    });
+  }
 
   return (
     <PortalShell
@@ -60,46 +102,7 @@ export default async function TeacherPortalPage() {
           ]}
         />
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Link
-            href="/portal/teacher/attendance"
-            className="rounded-xl border border-brand-blue-100 bg-white p-5 shadow-sm transition hover:border-brand-blue-300 hover:shadow-md"
-          >
-            <ClipboardList className="h-7 w-7 text-brand-blue-600" />
-            <h2 className="mt-3 font-bold text-brand-blue-900">
-              Mark Attendance &amp; Lessons →
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Record daily attendance, lessons, homework, and remarks.
-            </p>
-          </Link>
-
-          <Link
-            href="/portal/teacher/results"
-            className="rounded-xl border border-brand-green-100 bg-white p-5 shadow-sm transition hover:border-brand-green-300 hover:shadow-md"
-          >
-            <FileText className="h-7 w-7 text-brand-green-600" />
-            <h2 className="mt-3 font-bold text-brand-green-900">
-              Results, Tahfiz &amp; Report Upload →
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Enter class scores, Tahfiz logs, and upload JPG report sheets.
-            </p>
-          </Link>
-
-          <Link
-            href="/portal/chat"
-            className="rounded-xl border border-brand-blue-100 bg-white p-5 shadow-sm transition hover:border-brand-blue-300 hover:shadow-md"
-          >
-            <MessageSquare className="h-7 w-7 text-indigo-600" />
-            <h2 className="mt-3 font-bold text-brand-blue-900">
-              Parent &amp; Student Chat →
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Communicate safely with assigned parents and students.
-            </p>
-          </Link>
-        </div>
+        <DashboardIconGrid items={cards} columns={cards.length >= 4 ? 4 : 3} />
       </div>
     </PortalShell>
   );

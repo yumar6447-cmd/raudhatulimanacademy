@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { PasswordInput } from "@/components/PasswordInput";
 
 function generateStrongPassword(len = 14) {
   const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -53,23 +54,37 @@ export function RoleRegistrationForm({
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [gender, setGender] = useState<"male" | "female">("male");
   const [sections, setSections] = useState<string[]>(["western"]);
-  const [requestedClasses, setRequestedClasses] = useState<Record<string, string>>({});
+  const [requestedClasses, setRequestedClasses] = useState<
+    Record<string, string>
+  >({});
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
     null
   );
 
   function handleGenerate() {
+    const pw = generateStrongPassword();
     setEmail(generateSchoolEmail(fullName || "user", role));
-    setPassword(generateStrongPassword());
+    setPassword(pw);
+    setConfirmPassword(pw);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
     setResult(null);
+
+    if (password !== confirmPassword) {
+      setResult({
+        ok: false,
+        text: "Passwords do not match. Please re-enter Confirm Password.",
+      });
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
       const res = await fetch("/api/register", {
@@ -92,8 +107,10 @@ export function RoleRegistrationForm({
       } else {
         setResult({
           ok: true,
-          text: `Registration submitted (Ref: ${data.reference}). Save your Login Email (${email}) and Password (${password}). Super Admin will activate your account.`,
+          text: `Registration submitted (Ref: ${data.reference}). Please save your Login Email (${email}) and the password you created. Super Admin will activate your account.`,
         });
+        setPassword("");
+        setConfirmPassword("");
       }
     } catch {
       setResult({ ok: false, text: "Network error. Please try again." });
@@ -108,8 +125,8 @@ export function RoleRegistrationForm({
         {roleLabel} Registration
       </h1>
       <p className="mt-1 text-xs text-slate-600">
-        Generate your school login email and strong password before submitting
-        your registration.
+        Create or generate your school login email and strong password before
+        submitting your registration.
       </p>
 
       {result && (
@@ -217,7 +234,7 @@ export function RoleRegistrationForm({
           </div>
         )}
 
-        <div className="rounded-xl border border-brand-green-200 bg-brand-green-50/40 p-4 space-y-3">
+        <div className="space-y-3 rounded-xl border border-brand-green-200 bg-brand-green-50/40 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-brand-green-900">
               Login Credentials
@@ -240,22 +257,47 @@ export function RoleRegistrationForm({
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-mono"
+              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm"
             />
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700">
-              Strong Password (min 8 chars) *
+              Password (min 8 chars) *
             </label>
-            <input
-              type="text"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-mono"
-            />
+            <div className="mt-1">
+              <PasswordInput
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="bg-white font-mono"
+                placeholder="Create a strong password"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">
+              Confirm Password *
+            </label>
+            <div className="mt-1">
+              <PasswordInput
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="bg-white font-mono"
+                placeholder="Re-enter your password"
+              />
+            </div>
+            {confirmPassword && password !== confirmPassword && (
+              <p className="mt-1 text-[11px] font-medium text-red-600">
+                Passwords do not match.
+              </p>
+            )}
           </div>
         </div>
 

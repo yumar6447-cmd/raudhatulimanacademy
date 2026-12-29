@@ -1,9 +1,25 @@
-import Link from "next/link";
+import {
+  Award,
+  BookOpen,
+  Briefcase,
+  CreditCard,
+  FileText,
+  Globe,
+  GraduationCap,
+  MessageSquare,
+  Settings,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { requireRole } from "@/lib/auth/roles";
 import { getServerI18n } from "@/lib/i18n/server";
 import { getSchoolSettings } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/PortalShell";
 import { AdminLogoUploader } from "@/components/AdminLogoUploader";
+import {
+  DashboardIconGrid,
+  type DashboardGridItem,
+} from "@/components/DashboardIconGrid";
 
 export default async function AdminPortalPage() {
   const [user, { locale, dict }, settings] = await Promise.all([
@@ -11,6 +27,86 @@ export default async function AdminPortalPage() {
     getServerI18n(),
     getSchoolSettings(),
   ]);
+
+  const adminCards: DashboardGridItem[] = [
+    {
+      href: "/portal/admin/super",
+      label: "Super Admin & Roles",
+      description: "Accounts, approvals & multi-role appointments",
+      icon: ShieldCheck,
+      tone: "green",
+    },
+    {
+      href: "/portal/admin/admissions",
+      label: "Admissions Queue",
+      description: "Review, approve or reject applications",
+      icon: GraduationCap,
+      tone: "blue",
+    },
+    {
+      href: "/portal/admin/records",
+      label: "Students & Staff",
+      description: "Records, class filter & class changes",
+      icon: Users,
+      tone: "blue",
+    },
+    {
+      href: "/portal/admin/academics",
+      label: "Sections & Classes",
+      description: "Subjects, teachers & leave requests",
+      icon: BookOpen,
+      tone: "green",
+    },
+    {
+      href: "/portal/admin/fees",
+      label: "Fees & Payments",
+      description: "Separate fees, invoices & receipts",
+      icon: CreditCard,
+      tone: "amber",
+    },
+    {
+      href: "/portal/admin/results",
+      label: "Results & Grading",
+      description: "Scores, report cards & publishing",
+      icon: FileText,
+      tone: "indigo",
+    },
+    {
+      href: "/portal/admin/entrepreneurship",
+      label: "Entrepreneurship",
+      description: "Courses, facilitators & certificates",
+      icon: Award,
+      tone: "green",
+    },
+    {
+      href: "/portal/admin/vacancies",
+      label: "Staff Vacancies",
+      description: "Open/close jobs & review CVs",
+      icon: Briefcase,
+      tone: "slate",
+    },
+    {
+      href: "/portal/admin/cms",
+      label: "Website & CMS",
+      description: "News, events, gallery, pages & FAQ",
+      icon: Globe,
+      tone: "blue",
+    },
+    {
+      href: "/portal/admin/portal-settings",
+      label: "Portal Settings",
+      description: "Student dashboard & leadership ranks",
+      icon: Settings,
+      tone: "slate",
+    },
+    {
+      href: "/portal/chat",
+      label: "Chat Safety Audit",
+      description: "Review school chats & reports",
+      icon: MessageSquare,
+      tone: "indigo",
+    },
+  ];
 
   return (
     <PortalShell
@@ -26,10 +122,11 @@ export default async function AdminPortalPage() {
             {dict.admin.title}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Phase 1 foundation: Role-based access, 2FA enforcement, branding,
-            and i18n/RTL are active.
+            Select a module below or open the ☰ menu to switch tools.
           </p>
         </div>
+
+        <DashboardIconGrid items={adminCards} columns={4} />
 
         <section className="rounded-2xl border border-brand-blue-100 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-bold text-slate-900">
@@ -42,143 +139,6 @@ export default async function AdminPortalPage() {
             />
           </div>
         </section>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-brand-blue-100 bg-white p-5 shadow-sm">
-            <h3 className="font-semibold text-brand-blue-900">
-              {dict.admin.rolesOverview}
-            </h3>
-            <p className="mt-1 text-xs text-slate-600">
-              7 roles enforced via Server Guards & PostgreSQL RLS.
-            </p>
-          </div>
-          <div className="rounded-2xl border border-brand-green-100 bg-white p-5 shadow-sm">
-            <h3 className="font-semibold text-brand-green-800">
-              {dict.admin.academicStructure}
-            </h3>
-            <p className="mt-1 text-xs text-slate-600">
-              Western Education, Islamiyya, and Tahfiz sections ready.
-            </p>
-          </div>
-          <div className="rounded-2xl border border-brand-blue-100 bg-white p-5 shadow-sm">
-            <h3 className="font-semibold text-brand-blue-900">
-              {dict.admin.translations}
-            </h3>
-            <p className="mt-1 text-xs text-slate-600">
-              English, Hausa [Review needed], Arabic RTL [Review needed].
-            </p>
-          </div>
-          <Link
-            href="/portal/admin/cms"
-            className="rounded-2xl border border-brand-green-200 bg-brand-green-50/50 p-5 shadow-sm transition hover:bg-brand-green-50"
-          >
-            <h3 className="font-semibold text-brand-green-900">
-              Website &amp; CMS →
-            </h3>
-            <p className="mt-1 text-xs text-slate-700">
-              Publish news, events, FAQs, and edit contact details.
-            </p>
-          </Link>
-          <Link
-            href="/portal/admin/admissions"
-            className="rounded-2xl border border-brand-blue-200 bg-brand-blue-50/50 p-5 shadow-sm transition hover:bg-brand-blue-50"
-          >
-            <h3 className="font-semibold text-brand-blue-900">
-              Admissions Queue →
-            </h3>
-            <p className="mt-1 text-xs text-slate-700">
-              Approve or reject online student applications.
-            </p>
-          </Link>
-          <Link
-            href="/portal/admin/records"
-            className="rounded-2xl border border-brand-blue-200 bg-white p-5 shadow-sm transition hover:bg-brand-blue-50"
-          >
-            <h3 className="font-semibold text-brand-blue-900">
-              Student &amp; Staff Records →
-            </h3>
-            <p className="mt-1 text-xs text-slate-700">
-              Direct registration, Excel import, and lifecycle actions.
-            </p>
-          </Link>
-          <Link
-            href="/portal/admin/academics"
-            className="rounded-2xl border border-brand-green-200 bg-white p-5 shadow-sm transition hover:bg-brand-green-50"
-          >
-            <h3 className="font-semibold text-brand-green-900">
-              Academics &amp; Assignments →
-            </h3>
-            <p className="mt-1 text-xs text-slate-700">
-              Classes, subjects, teacher assignments, announcements &amp; leave.
-            </p>
-          </Link>
-          <Link
-            href="/portal/admin/fees"
-            className="rounded-2xl border border-brand-blue-200 bg-brand-blue-50/50 p-5 shadow-sm transition hover:bg-brand-blue-50"
-          >
-            <h3 className="font-semibold text-brand-blue-900">
-              Fees, Invoices &amp; Payments →
-            </h3>
-            <p className="mt-1 text-xs text-slate-700">
-              Fee breakdowns, combined invoices, receipts &amp; reversals.
-            </p>
-          </Link>
-          <Link
-            href="/portal/admin/results"
-            className="rounded-2xl border border-brand-green-200 bg-brand-green-50/50 p-5 shadow-sm transition hover:bg-brand-green-50"
-          >
-            <h3 className="font-semibold text-brand-green-900">
-              Results &amp; Grading →
-            </h3>
-            <p className="mt-1 text-xs text-slate-700">
-              Grading weights, result publishing &amp; unpaid-fee toggle.
-            </p>
-          </Link>
-          <Link
-            href="/portal/admin/entrepreneurship"
-            className="rounded-2xl border border-brand-blue-200 bg-white p-5 shadow-sm transition hover:bg-brand-blue-50"
-          >
-            <h3 className="font-semibold text-brand-blue-900">
-              Entrepreneurship →
-            </h3>
-            <p className="mt-1 text-xs text-slate-700">
-              Courses, facilitators, certificates &amp; drop refunds.
-            </p>
-          </Link>
-          <Link
-            href="/portal/admin/vacancies"
-            className="rounded-2xl border border-brand-green-200 bg-white p-5 shadow-sm transition hover:bg-brand-green-50"
-          >
-            <h3 className="font-semibold text-brand-green-900">
-              Staff Vacancies →
-            </h3>
-            <p className="mt-1 text-xs text-slate-700">
-              Publish positions and shortlist applicants.
-            </p>
-          </Link>
-          <Link
-            href="/portal/admin/super"
-            className="rounded-2xl border border-brand-blue-300 bg-brand-blue-50 p-5 shadow-sm transition hover:bg-brand-blue-100"
-          >
-            <h3 className="font-semibold text-brand-blue-900">
-              Super Admin Authority →
-            </h3>
-            <p className="mt-1 text-xs text-slate-700">
-              Add, edit &amp; remove logins, sections, and sessions.
-            </p>
-          </Link>
-          <Link
-            href="/portal/admin/portal-settings"
-            className="rounded-2xl border border-brand-green-300 bg-brand-green-50 p-5 shadow-sm transition hover:bg-brand-green-100"
-          >
-            <h3 className="font-semibold text-brand-green-900">
-              Student Dashboard &amp; Ranks →
-            </h3>
-            <p className="mt-1 text-xs text-slate-700">
-              Edit Student Portal &amp; Leadership Portfolio (Head Mistress, Bursar, Exam Officer).
-            </p>
-          </Link>
-        </div>
       </div>
     </PortalShell>
   );

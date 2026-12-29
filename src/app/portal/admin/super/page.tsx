@@ -6,6 +6,7 @@ import { getServerI18n } from "@/lib/i18n/server";
 import { createClient, getSchoolSettings } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/PortalShell";
 import { SuperAdminManager } from "@/components/SuperAdminManager";
+import { RoleAppointmentsPanel } from "@/components/RoleAppointmentsPanel";
 
 export default async function SuperAdminPage() {
   const [user, { locale, dict }, settings] = await Promise.all([
@@ -67,12 +68,15 @@ export default async function SuperAdminPage() {
         </Link>
       </div>
 
-      <SuperAdminManager
-        profiles={profiles ?? []}
-        sections={sections ?? []}
-        sessions={sessions ?? []}
-        regRequests={regRequests ?? []}
-      />
+      <div className="space-y-8">
+        <RoleAppointmentsPanel />
+        <SuperAdminManager
+          profiles={profiles ?? []}
+          sections={sections ?? []}
+          sessions={sessions ?? []}
+          regRequests={regRequests ?? []}
+        />
+      </div>
     </PortalShell>
   );
 }
