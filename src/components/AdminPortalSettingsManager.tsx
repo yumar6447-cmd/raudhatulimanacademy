@@ -25,6 +25,32 @@ export function AdminPortalSettingsManager({
   const [lPhoto, setLPhoto] = useState("");
   const [lBio, setLBio] = useState("");
   const [lOrder, setLOrder] = useState(initialLeaders.length + 1);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  async function uploadLeaderPhoto(
+    file: File,
+    onDone: (url: string) => void
+  ) {
+    setFeedback(null);
+    setUploadingPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/portal-settings", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error ?? "Photo upload failed.");
+        return;
+      }
+      onDone(data.photo_url);
+      setFeedback("Leadership photo uploaded! Click Save/Add to apply.");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
 
   // Edit leader state
   const [editing, setEditing] = useState<SchoolLeader | null>(null);
@@ -272,13 +298,31 @@ export function AdminPortalSettingsManager({
             placeholder="Office / Department"
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
-          <input
-            type="url"
-            value={lPhoto}
-            onChange={(e) => setLPhoto(e.target.value)}
-            placeholder="Photo URL (optional)"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
+          <div className="space-y-1 sm:col-span-2">
+            <label className="block text-[11px] font-semibold text-slate-700">
+              Upload Picture (PNG or JPG, max 5 MB)
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={uploadingPhoto}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) uploadLeaderPhoto(f, (url) => setLPhoto(url));
+                }}
+                className="text-xs text-slate-700"
+              />
+              {lPhoto && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={lPhoto}
+                  alt="Preview"
+                  className="h-9 w-9 rounded-full border object-cover"
+                />
+              )}
+            </div>
+          </div>
           <input
             type="number"
             min={1}
@@ -383,15 +427,37 @@ export function AdminPortalSettingsManager({
               placeholder="Department"
               className="rounded-xl border bg-white px-3 py-1.5 text-xs"
             />
-            <input
-              type="url"
-              value={editing.photo_url ?? ""}
-              onChange={(e) =>
-                setEditing({ ...editing, photo_url: e.target.value })
-              }
-              placeholder="Photo URL"
-              className="rounded-xl border bg-white px-3 py-1.5 text-xs"
-            />
+            <div className="space-y-1 sm:col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-700">
+                Change Picture (PNG or JPG)
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={uploadingPhoto}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) {
+                      uploadLeaderPhoto(f, (url) =>
+                        setEditing((prev) =>
+                          prev ? { ...prev, photo_url: url } : prev
+                        )
+                      );
+                    }
+                  }}
+                  className="text-xs text-slate-700"
+                />
+                {editing.photo_url && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={editing.photo_url}
+                    alt={editing.full_name}
+                    className="h-9 w-9 rounded-full border object-cover"
+                  />
+                )}
+              </div>
+            </div>
             <input
               type="number"
               value={editing.sort_order}

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUserContext } from "@/lib/auth/roles";
 
 export async function POST(request: NextRequest) {
@@ -12,8 +13,36 @@ export async function POST(request: NextRequest) {
   }
 
   const user = await getCurrentUserContext();
-  if (!user || user.role !== "admin" || user.aal !== "aal2") {
+  if (!user || !user.roles.includes("admin") || user.aal !== "aal2") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  const contentType = request.headers.get("content-type") ?? "";
+  if (contentType.includes("multipart/form-data")) {
+    const fd = await request.formData();
+    const file = fd.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      return NextResponse.json({ error: "Please select a PNG or JPG image." }, { status: 400 });
+    }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      return NextResponse.json({ error: "Only PNG, JPG, or WebP images are allowed." }, { status: 400 });
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      return NextResponse.json({ error: "Image must be 5 MB or smaller." }, { status: 400 });
+    }
+    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const admin = createAdminClient();
+    await admin.storage.createBucket("school-assets", { public: true }).catch(() => {});
+    const path = `leadership/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const { error: upErr } = await admin.storage
+      .from("school-assets")
+      .upload(path, bytes, { contentType: file.type, upsert: true });
+    if (upErr) {
+      return NextResponse.json({ error: upErr.message }, { status: 500 });
+    }
+    const { data: pub } = admin.storage.from("school-assets").getPublicUrl(path);
+    return NextResponse.json({ ok: true, photo_url: pub.publicUrl });
   }
 
   const body = await request.json().catch(() => null);

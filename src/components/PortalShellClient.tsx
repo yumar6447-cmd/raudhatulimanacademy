@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -92,24 +92,19 @@ export function PortalShellClient({
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const drawerRef = useRef<HTMLDivElement>(null);
+
+  // Close drawer automatically whenever route changes
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!open) return;
-    function handleOutside(e: MouseEvent | TouchEvent) {
-      if (drawerRef.current && !drawerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
     function handleKey(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
     }
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("touchstart", handleOutside);
     document.addEventListener("keydown", handleKey);
     return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("touchstart", handleOutside);
       document.removeEventListener("keydown", handleKey);
     };
   }, [open]);
@@ -196,9 +191,15 @@ export function PortalShellClient({
 
       {/* Slide-out Drawer Menu (closes on choice or outside tap) */}
       {open && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Portal Navigation Menu"
+          onClick={() => setOpen(false)}
+          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px]"
+        >
           <div
-            ref={drawerRef}
+            onClick={(e) => e.stopPropagation()}
             className="flex h-full w-72 max-w-[85vw] flex-col bg-white shadow-2xl"
           >
             <div className="flex items-center justify-between bg-brand-green-800 px-4 py-3.5 text-white">

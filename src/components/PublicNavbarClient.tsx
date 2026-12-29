@@ -28,6 +28,10 @@ export function PublicNavbarClient({
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
     if (!open) return;
     function handleOutside(e: MouseEvent | TouchEvent) {
       if (
