@@ -64,12 +64,16 @@ export function Navbar({
       accountLinks={accountLinks}
       schoolLogoNode={
         <Link href="/" className="flex items-center gap-3">
-          <SchoolLogo logoUrl={logoUrl} schoolName={schoolName} size="md" />
-          <div>
-            <p className="text-base font-bold text-brand-blue-900 sm:text-lg">
+          <div className="rounded-xl bg-white p-1 shadow-sm">
+            <SchoolLogo logoUrl={logoUrl} schoolName={schoolName} size="sm" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-white sm:text-lg">
               {schoolName}
             </p>
-            <p className="text-xs text-brand-green-700">{dict.app.tagline}</p>
+            <p className="truncate text-[11px] text-brand-green-100">
+              {dict.app.tagline}
+            </p>
           </div>
         </Link>
       }

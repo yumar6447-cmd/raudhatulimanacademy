@@ -67,6 +67,7 @@ const ROLE_MENUS: Record<UserRole, PortalMenuItem[]> = {
     { href: "/portal/admin/admissions", label: "Admissions Queue", iconKey: "cap" },
     { href: "/portal/admin/policies", label: "Policies & Limits", iconKey: "settings" },
     { href: "/portal/admin/records", label: "Students & Staff", iconKey: "users" },
+    { href: "/portal/admin/excel", label: "Excel Import Hub", iconKey: "file" },
     { href: "/portal/admin/academics", label: "Sections & Classes", iconKey: "book" },
     { href: "/portal/admin/fees", label: "Fees & Payments", iconKey: "card" },
     { href: "/portal/finance-charts", label: "Finance Charts", iconKey: "card" },

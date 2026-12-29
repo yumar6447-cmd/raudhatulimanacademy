@@ -61,47 +61,76 @@ export function PublicNavbarClient({
   return (
     <header
       ref={containerRef}
-      className="sticky top-0 z-40 border-b border-brand-blue-100 bg-white/95 backdrop-blur"
+      className="sticky top-0 z-40 shadow-md"
     >
-      <div className="mx-auto max-w-6xl px-4 py-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            {pathname !== "/" && (
+      {/* Top Institutional Utility Bar (matching reference screenshot) */}
+      <div className="bg-brand-green-900 text-[11px] text-brand-green-100">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-1.5">
+          <span className="hidden sm:inline">
+            Knowledge is the way to Success · English · Hausa · العربية
+          </span>
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 font-medium">
+            <Link href="/login/student" className="hover:text-white">
+              Student
+            </Link>
+            <span className="opacity-40">|</span>
+            <Link href="/login/parent" className="hover:text-white">
+              Parent
+            </Link>
+            <span className="opacity-40">|</span>
+            <Link href="/login/staff" className="hover:text-white">
+              Staff
+            </Link>
+            <span className="opacity-40">|</span>
+            <Link href="/admissions" className="font-semibold text-white hover:underline">
+              Student Registration
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Deep-Green Institutional Header */}
+      <div className="bg-brand-green-800 text-white">
+        <div className="mx-auto max-w-6xl px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              {pathname !== "/" && (
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  aria-label="Go back"
+                  className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-white/25 bg-white/10 px-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Back</span>
+                </button>
+              )}
+              {schoolLogoNode}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <div className="text-slate-900">{languageNode}</div>
               <button
                 type="button"
-                onClick={handleBack}
-                aria-label="Go back"
-                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-brand-blue-50 hover:text-brand-blue-900"
+                onClick={() => setOpen((v) => !v)}
+                aria-expanded={open}
+                aria-label={open ? "Close menu" : "Open menu"}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/25 bg-white/15 text-white transition hover:bg-white/25"
               >
-                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Back</span>
+                {open ? (
+                  <X className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Menu className="h-5 w-5" aria-hidden="true" />
+                )}
               </button>
-            )}
-            {schoolLogoNode}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {languageNode}
-            <button
-              type="button"
-              onClick={() => setOpen((v) => !v)}
-              aria-expanded={open}
-              aria-label={open ? "Close menu" : "Open menu"}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-brand-blue-200 bg-brand-blue-50 text-brand-blue-900 transition hover:bg-brand-blue-100"
-            >
-              {open ? (
-                <X className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <Menu className="h-5 w-5" aria-hidden="true" />
-              )}
-            </button>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Collapsible Dropdown Menu — closes on selection or outside tap */}
       {open && (
-        <div className="border-t border-brand-blue-100 bg-white shadow-lg">
+        <div className="border-t border-brand-green-700 bg-white shadow-xl">
           <div className="mx-auto max-w-6xl space-y-4 px-4 py-4">
             <nav aria-label="Public Website Menu">
               <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">

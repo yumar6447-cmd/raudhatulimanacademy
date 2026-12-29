@@ -656,18 +656,51 @@ export function AdminRecordsManager({
                     >
                       Edit Info / Password
                     </button>
-                    {!st.archived_at && (
+                    {!st.archived_at ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            postJson(
+                              { action: "archive_student", studentId: st.id },
+                              "Student archived."
+                            )
+                          }
+                          className="rounded-md border border-amber-200 px-2 py-0.5 text-amber-800 hover:bg-amber-50"
+                        >
+                          Archive
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Permanently delete ${st.full_name} (${st.admission_number})? Students with payment history cannot be deleted.`
+                              )
+                            ) {
+                              postJson(
+                                { action: "delete_student", studentId: st.id },
+                                `${st.full_name} deleted.`
+                              );
+                            }
+                          }}
+                          className="rounded-md border border-red-200 px-2 py-0.5 text-red-700 hover:bg-red-50"
+                        >
+                          Delete
+                        </button>
+                      </>
+                    ) : (
                       <button
                         type="button"
                         onClick={() =>
                           postJson(
-                            { action: "archive_student", studentId: st.id },
-                            "Student archived."
+                            { action: "restore_student", studentId: st.id },
+                            `${st.full_name} restored to active.`
                           )
                         }
-                        className="rounded-md border border-amber-200 px-2 py-0.5 text-amber-800 hover:bg-amber-50"
+                        className="rounded-md border border-brand-green-200 px-2 py-0.5 text-brand-green-800 hover:bg-brand-green-50"
                       >
-                        archive
+                        Restore
                       </button>
                     )}
                   </td>
@@ -678,7 +711,7 @@ export function AdminRecordsManager({
         </div>
 
         {editStudent && (
-          <form
+            <form
             onSubmit={async (e) => {
               e.preventDefault();
               await postJson(
@@ -686,6 +719,7 @@ export function AdminRecordsManager({
                   action: "edit_student",
                   studentId: editStudent.id,
                   full_name: editStudent.full_name,
+                  admission_number: editStudent.admission_number,
                   gender: editStudent.gender,
                   dob: editStudent.dob ?? "",
                   address: editStudent.address ?? "",
@@ -705,6 +739,19 @@ export function AdminRecordsManager({
                 Edit Student: {editStudent.full_name} ({editStudent.admission_number})
               </h3>
             </div>
+            <input
+              type="text"
+              required
+              value={editStudent.admission_number}
+              onChange={(e) =>
+                setEditStudent({
+                  ...editStudent,
+                  admission_number: e.target.value,
+                })
+              }
+              placeholder="Admission Number"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs"
+            />
             <input
               type="text"
               required

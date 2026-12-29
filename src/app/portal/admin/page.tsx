@@ -51,6 +51,13 @@ export default async function AdminPortalPage() {
       tone: "blue",
     },
     {
+      href: "/portal/admin/excel",
+      label: "Excel Import Hub",
+      description: "Templates, preview, validation & bulk import",
+      icon: FileText,
+      tone: "green",
+    },
+    {
       href: "/portal/admin/academics",
       label: "Sections & Classes",
       description: "Subjects, teachers & leave requests",

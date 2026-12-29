@@ -270,6 +270,7 @@ export async function POST(request: NextRequest) {
       .object({
         studentId: z.string().uuid(),
         full_name: z.string().min(2).max(150),
+        admission_number: z.string().min(3).max(50).optional().or(z.literal("")),
         gender: z.enum(["male", "female"]),
         dob: z.string().optional().or(z.literal("")),
         address: z.string().max(300).optional().or(z.literal("")),
@@ -277,6 +278,9 @@ export async function POST(request: NextRequest) {
         lga: z.string().max(80).optional().or(z.literal("")),
         email: z.string().email().optional().or(z.literal("")),
         new_password: z.string().min(6).optional().or(z.literal("")),
+        account_status: z.enum(["active", "suspended"]).optional(),
+        parent_name: z.string().max(150).optional().or(z.literal("")),
+        parent_phone: z.string().max(40).optional().or(z.literal("")),
       })
       .safeParse(body);
 
@@ -288,18 +292,41 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = createAdminClient();
+
+    // Prevent duplicate admission numbers when Super Admin changes admission_number
+    if (parsed.data.admission_number?.trim()) {
+      const adm = parsed.data.admission_number.trim();
+      const { data: dup } = await admin
+        .from("students")
+        .select("id")
+        .eq("admission_number", adm)
+        .neq("id", parsed.data.studentId)
+        .maybeSingle();
+      if (dup) {
+        return NextResponse.json(
+          { error: `Admission number "${adm}" is already assigned to another student.` },
+          { status: 409 }
+        );
+      }
+    }
+
+    const studentUpdate: Record<string, unknown> = {
+      full_name: parsed.data.full_name,
+      gender: parsed.data.gender,
+      dob: parsed.data.dob || null,
+      address: parsed.data.address || null,
+      state: parsed.data.state || null,
+      lga: parsed.data.lga || null,
+    };
+    if (parsed.data.admission_number?.trim()) {
+      studentUpdate.admission_number = parsed.data.admission_number.trim();
+    }
+
     const { data: st, error: stErr } = await admin
       .from("students")
-      .update({
-        full_name: parsed.data.full_name,
-        gender: parsed.data.gender,
-        dob: parsed.data.dob || null,
-        address: parsed.data.address || null,
-        state: parsed.data.state || null,
-        lga: parsed.data.lga || null,
-      })
+      .update(studentUpdate)
       .eq("id", parsed.data.studentId)
-      .select("profile_id")
+      .select("profile_id, admission_number")
       .single();
 
     if (stErr || !st) {
@@ -314,6 +341,9 @@ export async function POST(request: NextRequest) {
     };
     if (parsed.data.email) {
       profUpdate.email = parsed.data.email.trim().toLowerCase();
+    }
+    if (parsed.data.account_status) {
+      profUpdate.status = parsed.data.account_status;
     }
     await admin.from("profiles").update(profUpdate).eq("id", st.profile_id);
 
@@ -330,6 +360,34 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: authErr.message }, { status: 500 });
       }
     }
+
+    // Update linked primary parent contact if provided
+    if (parsed.data.parent_name?.trim() || parsed.data.parent_phone?.trim()) {
+      const { data: link } = await admin
+        .from("student_parents")
+        .select("parent_id")
+        .eq("student_id", parsed.data.studentId)
+        .limit(1)
+        .maybeSingle();
+      if (link?.parent_id) {
+        const pUpdate: Record<string, unknown> = {};
+        if (parsed.data.parent_name?.trim()) pUpdate.full_name = parsed.data.parent_name.trim();
+        if (parsed.data.parent_phone?.trim()) pUpdate.phone = parsed.data.parent_phone.trim();
+        await admin.from("profiles").update(pUpdate).eq("id", link.parent_id);
+      }
+    }
+
+    await supabase.from("audit_logs").insert({
+      actor_id: user.id,
+      action: "super_admin_edit_student",
+      entity_type: "students",
+      entity_id: parsed.data.studentId,
+      details: {
+        admission_number: st.admission_number,
+        full_name: parsed.data.full_name,
+        account_status: parsed.data.account_status ?? null,
+      },
+    });
 
     return NextResponse.json({ ok: true });
   }
@@ -404,6 +462,82 @@ export async function POST(request: NextRequest) {
       .update({ archived_at: new Date().toISOString() })
       .eq("id", parsed.data.studentId);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    await supabase.from("audit_logs").insert({
+      actor_id: user.id,
+      action: "archive_student",
+      entity_type: "students",
+      entity_id: parsed.data.studentId,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "restore_student") {
+    const parsed = archiveSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid student ID." }, { status: 400 });
+    }
+    const { error } = await supabase
+      .from("students")
+      .update({ archived_at: null, status: "active" })
+      .eq("id", parsed.data.studentId);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    await supabase.from("audit_logs").insert({
+      actor_id: user.id,
+      action: "restore_student",
+      entity_type: "students",
+      entity_id: parsed.data.studentId,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "delete_student") {
+    const parsed = archiveSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid student ID." }, { status: 400 });
+    }
+    const admin = createAdminClient();
+    // Protect financial/payment integrity: never delete if invoices/receipts exist
+    const { data: invs } = await admin
+      .from("invoices")
+      .select("id")
+      .eq("student_id", parsed.data.studentId)
+      .limit(1);
+    if (invs && invs.length > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "This student has financial/invoice history and cannot be permanently deleted. Use Archive instead.",
+        },
+        { status: 409 }
+      );
+    }
+
+    const { data: st } = await admin
+      .from("students")
+      .select("profile_id, full_name, admission_number")
+      .eq("id", parsed.data.studentId)
+      .single();
+
+    if (!st) {
+      return NextResponse.json({ error: "Student not found." }, { status: 404 });
+    }
+
+    const { error: delErr } = await admin
+      .from("students")
+      .delete()
+      .eq("id", parsed.data.studentId);
+    if (delErr) {
+      return NextResponse.json({ error: delErr.message }, { status: 500 });
+    }
+
+    await supabase.from("audit_logs").insert({
+      actor_id: user.id,
+      action: "delete_student",
+      entity_type: "students",
+      entity_id: parsed.data.studentId,
+      details: { full_name: st.full_name, admission_number: st.admission_number },
+    });
+
     return NextResponse.json({ ok: true });
   }
 
