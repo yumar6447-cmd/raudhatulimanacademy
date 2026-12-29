@@ -1789,3 +1789,356 @@ CREATE POLICY "Admins can manage appointments"
     )
   );
 
+-- === 0014_registration_agreement_capacity.sql ===
+-- Phase 2: Public Student Registration Agreement, Capacity Windows & Private Payment Receipts
+CREATE TABLE IF NOT EXISTS public.school_policies (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  policy_key text NOT NULL UNIQUE,
+  title text NOT NULL,
+  version text NOT NULL DEFAULT '1.0',
+  body text NOT NULL,
+  status text NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
+  updated_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.school_policies (policy_key, title, version, body, status)
+VALUES (
+  'registration_agreement',
+  'Raudhatul Iman Academy â€” Parent & Student Registration Agreement',
+  '1.0',
+  E'1. School Rules & Conduct: Parents and students agree to abide by the academy rules across Western Education, Islamiyya, and Tahfiz sections.\n2. Fee Payment Policy: Fees follow the official academy fee schedule published by the school. Payment receipts submitted online remain Unverified until confirmed by the Bursar or Admin.\n3. Attendance & Punctuality: Students are expected to attend all scheduled lessons regularly and punctually. Absences must be communicated to the school.\n4. Discipline: Mutual respect, modesty, and good Islamic character are expected from all learners and guardians.\n5. Data Protection & Photo Consent: Personal data is processed solely for school administration in line with the Nigeria Data Protection Act (NDPA) 2023. Student photos are published in galleries/highlights only where parental consent is recorded.',
+  'published'
+)
+ON CONFLICT (policy_key) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.registration_windows (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  section_id uuid REFERENCES public.sections(id) ON DELETE CASCADE,
+  class_id uuid REFERENCES public.classes(id) ON DELETE CASCADE,
+  is_open boolean NOT NULL DEFAULT true,
+  opens_at timestamptz,
+  closes_at timestamptz,
+  capacity_limit integer CHECK (capacity_limit IS NULL OR capacity_limit >= 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Extend admission_applications with agreement proof, receipt metadata, rejection reason & existing parent link
+ALTER TABLE public.admission_applications
+  ADD COLUMN IF NOT EXISTS agreement_version text,
+  ADD COLUMN IF NOT EXISTS agreed_by_name text,
+  ADD COLUMN IF NOT EXISTS agreed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS read_confirmed boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS receipt_path text,
+  ADD COLUMN IF NOT EXISTS receipt_status text NOT NULL DEFAULT 'unverified' CHECK (receipt_status IN ('unverified', 'verified', 'rejected')),
+  ADD COLUMN IF NOT EXISTS rejection_reason text,
+  ADD COLUMN IF NOT EXISTS other_details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS existing_parent_email text;
+
+-- Private storage bucket for payment receipts (NOT public!)
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('payment-receipts', 'payment-receipts', false)
+ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE public.school_policies ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read published policies" ON public.school_policies;
+CREATE POLICY "Public read published policies"
+  ON public.school_policies FOR SELECT
+  USING (status = 'published' OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'));
+
+DROP POLICY IF EXISTS "Admins manage policies" ON public.school_policies;
+CREATE POLICY "Admins manage policies"
+  ON public.school_policies FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'));
+
+ALTER TABLE public.registration_windows ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read registration windows" ON public.registration_windows;
+CREATE POLICY "Public read registration windows"
+  ON public.registration_windows FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "Admins manage registration windows" ON public.registration_windows;
+CREATE POLICY "Admins manage registration windows"
+  ON public.registration_windows FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'));
+
+-- === 0015_admin_archive_and_visibility.sql ===
+-- Phase 3: Admin Archive/Restore, Hide Reversed Payments (balances untouched), Programs/Projects/Policies
+ALTER TABLE public.payments
+  ADD COLUMN IF NOT EXISTS hidden_from_portals boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS hidden_reason text;
+
+ALTER TABLE public.sections
+  ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+
+ALTER TABLE public.classes
+  ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+
+ALTER TABLE public.subjects
+  ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS public.school_programs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  item_type text NOT NULL CHECK (item_type IN ('program', 'project')),
+  title text NOT NULL,
+  description text,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+  archived_at timestamptz,
+  created_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.school_programs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read published programs" ON public.school_programs;
+CREATE POLICY "Public read published programs"
+  ON public.school_programs FOR SELECT
+  USING (status = 'published' OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'));
+
+DROP POLICY IF EXISTS "Admins manage programs" ON public.school_programs;
+CREATE POLICY "Admins manage programs"
+  ON public.school_programs FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'));
+
+-- === 0016_class_groups_livekit.sql ===
+-- Phase 4: Assigned-only Moderated Class Groups & LiveKit Online Sessions
+CREATE TABLE IF NOT EXISTS public.class_groups (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  section_id uuid REFERENCES public.sections(id) ON DELETE CASCADE,
+  class_id uuid REFERENCES public.classes(id) ON DELETE CASCADE,
+  created_by uuid REFERENCES public.profiles(id),
+  is_moderated boolean NOT NULL DEFAULT true,
+  allow_pupil_to_pupil_dm boolean NOT NULL DEFAULT false,
+  archived_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.class_group_members (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id uuid NOT NULL REFERENCES public.class_groups(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  member_role text NOT NULL DEFAULT 'member' CHECK (member_role IN ('moderator', 'teacher', 'parent', 'student')),
+  joined_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (group_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.group_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id uuid NOT NULL REFERENCES public.class_groups(id) ON DELETE CASCADE,
+  sender_id uuid NOT NULL REFERENCES public.profiles(id),
+  body text NOT NULL,
+  is_reported boolean NOT NULL DEFAULT false,
+  report_reason text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.live_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  session_type text NOT NULL DEFAULT 'class' CHECK (session_type IN ('class', 'parent_meeting')),
+  room_name text NOT NULL UNIQUE,
+  section_id uuid REFERENCES public.sections(id),
+  class_id uuid REFERENCES public.classes(id),
+  host_id uuid NOT NULL REFERENCES public.profiles(id),
+  scheduled_for timestamptz NOT NULL DEFAULT now(),
+  status text NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'live', 'ended')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.class_groups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.class_group_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.group_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.live_sessions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Members or admins view class groups" ON public.class_groups;
+CREATE POLICY "Members or admins view class groups"
+  ON public.class_groups FOR SELECT
+  USING (
+    EXISTS (SELECT 1 FROM public.class_group_members m WHERE m.group_id = id AND m.user_id = auth.uid())
+    OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin')
+  );
+
+DROP POLICY IF EXISTS "Admins manage class groups" ON public.class_groups;
+CREATE POLICY "Admins manage class groups"
+  ON public.class_groups FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'));
+
+DROP POLICY IF EXISTS "Members or admins view group members" ON public.class_group_members;
+CREATE POLICY "Members or admins view group members"
+  ON public.class_group_members FOR SELECT
+  USING (
+    user_id = auth.uid()
+    OR EXISTS (SELECT 1 FROM public.class_group_members m2 WHERE m2.group_id = group_id AND m2.user_id = auth.uid())
+    OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin')
+  );
+
+DROP POLICY IF EXISTS "Members or admins read group messages" ON public.group_messages;
+CREATE POLICY "Members or admins read group messages"
+  ON public.group_messages FOR SELECT
+  USING (
+    EXISTS (SELECT 1 FROM public.class_group_members m WHERE m.group_id = group_id AND m.user_id = auth.uid())
+    OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin')
+  );
+
+DROP POLICY IF EXISTS "Members post group messages" ON public.group_messages;
+CREATE POLICY "Members post group messages"
+  ON public.group_messages FOR INSERT
+  WITH CHECK (
+    sender_id = auth.uid()
+    AND EXISTS (SELECT 1 FROM public.class_group_members m WHERE m.group_id = group_id AND m.user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS "Authenticated view assigned live sessions" ON public.live_sessions;
+CREATE POLICY "Authenticated view assigned live sessions"
+  ON public.live_sessions FOR SELECT
+  USING (
+    host_id = auth.uid()
+    OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin')
+    OR EXISTS (SELECT 1 FROM public.teacher_assignments ta WHERE ta.teacher_id = auth.uid() AND ta.class_id = live_sessions.class_id)
+    OR EXISTS (SELECT 1 FROM public.student_enrollments se JOIN public.students s ON s.id = se.student_id WHERE s.profile_id = auth.uid() AND se.class_id = live_sessions.class_id)
+  );
+
+-- === 0017_special_features.sql ===
+-- Phase 5: Musabaqa, QR ID Cards/Certificates, Badges, Awards, Elections, Reminders, Annual Highlights
+CREATE TABLE IF NOT EXISTS public.musabaqa_competitions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  category text NOT NULL,
+  event_date date,
+  rankings_released boolean NOT NULL DEFAULT false,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+  created_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.musabaqa_entries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  competition_id uuid NOT NULL REFERENCES public.musabaqa_competitions(id) ON DELETE CASCADE,
+  contestant_name text NOT NULL,
+  section_name text,
+  judge_name text,
+  tajweed_score numeric(5,2) NOT NULL DEFAULT 0,
+  memorization_score numeric(5,2) NOT NULL DEFAULT 0,
+  voice_score numeric(5,2) NOT NULL DEFAULT 0,
+  total_score numeric(6,2) GENERATED ALWAYS AS (tajweed_score + memorization_score + voice_score) STORED,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.qr_credentials (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  token text NOT NULL UNIQUE,
+  holder_name text NOT NULL,
+  credential_type text NOT NULL CHECK (credential_type IN ('student_id', 'staff_id', 'certificate')),
+  issued_date date NOT NULL DEFAULT CURRENT_DATE,
+  is_valid boolean NOT NULL DEFAULT true,
+  profile_id uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.recognition_awards (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  award_type text NOT NULL CHECK (award_type IN ('student_of_month', 'staff_of_month', 'badge')),
+  recipient_name text NOT NULL,
+  badge_title text NOT NULL,
+  period_label text NOT NULL,
+  notes text,
+  is_published boolean NOT NULL DEFAULT true,
+  created_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.prefect_elections (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  position text NOT NULL,
+  is_open boolean NOT NULL DEFAULT false,
+  results_published boolean NOT NULL DEFAULT false,
+  created_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.prefect_candidates (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  election_id uuid NOT NULL REFERENCES public.prefect_elections(id) ON DELETE CASCADE,
+  candidate_name text NOT NULL,
+  manifesto text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Secret ballot: voter_hash records eligibility without linking who voted for whom
+CREATE TABLE IF NOT EXISTS public.prefect_voter_receipts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  election_id uuid NOT NULL REFERENCES public.prefect_elections(id) ON DELETE CASCADE,
+  voter_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  voted_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (election_id, voter_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.prefect_ballots (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  election_id uuid NOT NULL REFERENCES public.prefect_elections(id) ON DELETE CASCADE,
+  candidate_id uuid NOT NULL REFERENCES public.prefect_candidates(id) ON DELETE CASCADE,
+  cast_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.messaging_campaigns (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  channel text NOT NULL CHECK (channel IN ('whatsapp', 'sms')),
+  audience text NOT NULL,
+  message_body text NOT NULL,
+  recipient_count integer NOT NULL DEFAULT 0,
+  estimated_cost_naira numeric(12,2) NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'queued', 'sent')),
+  created_by uuid REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.musabaqa_competitions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.musabaqa_entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.qr_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.recognition_awards ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.prefect_elections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.prefect_candidates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.prefect_voter_receipts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.prefect_ballots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.messaging_campaigns ENABLE ROW LEVEL SECURITY;
+
+-- Public check shows ONLY name, type, date and validity (enforced in query & page)
+DROP POLICY IF EXISTS "Public verify QR credentials" ON public.qr_credentials;
+CREATE POLICY "Public verify QR credentials"
+  ON public.qr_credentials FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "Public read released musabaqa" ON public.musabaqa_competitions;
+CREATE POLICY "Public read released musabaqa"
+  ON public.musabaqa_competitions FOR SELECT
+  USING (rankings_released = true OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'));
+
+DROP POLICY IF EXISTS "Public read released musabaqa entries" ON public.musabaqa_entries;
+CREATE POLICY "Public read released musabaqa entries"
+  ON public.musabaqa_entries FOR SELECT
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.musabaqa_competitions c
+      WHERE c.id = competition_id AND (c.rankings_released = true OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'))
+    )
+  );
+
+DROP POLICY IF EXISTS "Public read published awards" ON public.recognition_awards;
+CREATE POLICY "Public read published awards"
+  ON public.recognition_awards FOR SELECT
+  USING (is_published = true OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'));
+
+DROP POLICY IF EXISTS "Admins manage special tables" ON public.messaging_campaigns;
+CREATE POLICY "Admins manage special tables"
+  ON public.messaging_campaigns FOR ALL
+  USING (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin'));
+

@@ -106,6 +106,34 @@ export default async function AdminPortalPage() {
       icon: MessageSquare,
       tone: "indigo",
     },
+    {
+      href: "/portal/admin/policies",
+      label: "Policies & Limits",
+      description: "Agreement, open/close & reversed payments",
+      icon: Settings,
+      tone: "amber",
+    },
+    {
+      href: "/portal/finance-charts",
+      label: "Finance Charts",
+      description: "Collections & payment methods",
+      icon: CreditCard,
+      tone: "green",
+    },
+    {
+      href: "/portal/live",
+      label: "Online Classes",
+      description: "LiveKit voice, video & meetings",
+      icon: MessageSquare,
+      tone: "blue",
+    },
+    {
+      href: "/portal/special",
+      label: "Special Features",
+      description: "Musabaqa, QR IDs, awards & elections",
+      icon: Award,
+      tone: "amber",
+    },
   ];
 
   return (

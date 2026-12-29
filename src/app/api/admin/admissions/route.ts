@@ -1,14 +1,49 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUserContext } from "@/lib/auth/roles";
 import { provisionStudentAndParent } from "@/lib/registration/create-accounts";
+import { sendParentEmail } from "@/lib/notifications/mailer";
 
 const reviewSchema = z.object({
   applicationId: z.string().uuid(),
-  decision: z.enum(["approved", "rejected"]),
+  decision: z.enum([
+    "approved",
+    "rejected",
+    "verify_receipt",
+    "reject_receipt",
+  ]),
   rejectionReason: z.string().max(300).optional(),
 });
+
+export async function GET(request: NextRequest) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json({ error: "Not configured" }, { status: 503 });
+  }
+  const user = await getCurrentUserContext();
+  if (!user || !user.roles.includes("admin") || user.aal !== "aal2") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+  const path = request.nextUrl.searchParams.get("receiptPath");
+  if (!path) {
+    return NextResponse.json({ error: "Missing receiptPath" }, { status: 400 });
+  }
+
+  const admin = createAdminClient();
+  const { data, error } = await admin.storage
+    .from("payment-receipts")
+    .createSignedUrl(path, 300);
+
+  if (error || !data?.signedUrl) {
+    return NextResponse.json(
+      { error: error?.message ?? "Receipt not found." },
+      { status: 404 }
+    );
+  }
+
+  return NextResponse.json({ signedUrl: data.signedUrl });
+}
 
 export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -19,7 +54,7 @@ export async function POST(request: NextRequest) {
   }
 
   const user = await getCurrentUserContext();
-  if (!user || user.role !== "admin" || user.aal !== "aal2") {
+  if (!user || !user.roles.includes("admin") || user.aal !== "aal2") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
@@ -37,7 +72,26 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (fetchErr || !app) {
-    return NextResponse.json({ error: "Application not found." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Application not found." },
+      { status: 404 }
+    );
+  }
+
+  if (
+    parsed.data.decision === "verify_receipt" ||
+    parsed.data.decision === "reject_receipt"
+  ) {
+    const nextStatus =
+      parsed.data.decision === "verify_receipt" ? "verified" : "rejected";
+    const { error } = await supabase
+      .from("admission_applications")
+      .update({ receipt_status: nextStatus })
+      .eq("id", app.id);
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, receipt_status: nextStatus });
   }
 
   if (app.status !== "pending") {
@@ -47,25 +101,40 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const parent = app.parent_data as Record<string, unknown>;
+  const applicant = app.applicant_data as Record<string, string>;
+  const parentEmail = String(
+    (app as { existing_parent_email?: string | null }).existing_parent_email ||
+      parent.email ||
+      ""
+  );
+
   if (parsed.data.decision === "rejected") {
+    const reason = parsed.data.rejectionReason?.trim() || "Not approved";
     const { error } = await supabase
       .from("admission_applications")
       .update({
         status: "rejected",
         reviewed_by: user.id,
         reviewed_at: new Date().toISOString(),
-        rejection_reason: parsed.data.rejectionReason ?? "Not approved",
+        rejection_reason: reason,
       })
       .eq("id", app.id);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ ok: true, status: "rejected" });
+
+    const emailRes = parentEmail
+      ? await sendParentEmail({
+          to: parentEmail,
+          subject: "Raudhatul Iman Academy — Admission Application Update",
+          text: `Assalamu Alaikum,\n\nThe application for ${applicant.full_name} was not approved at this time.\nReason: ${reason}\n\nPlease contact the school office if you have any questions.`,
+        })
+      : { sent: false };
+
+    return NextResponse.json({ ok: true, status: "rejected", email: emailRes });
   }
 
-  // Approve -> provision Student & Parent accounts
   try {
-    const applicant = app.applicant_data as Record<string, string>;
-    const parent = app.parent_data as Record<string, unknown>;
     const reqSec = app.requested_sections as {
       sections?: Array<"western" | "islamiyya" | "tahfiz">;
       classes?: Record<string, string>;
@@ -90,7 +159,7 @@ export async function POST(request: NextRequest) {
           mother_name: parent.mother_name as string | undefined,
           guardian_name: parent.guardian_name as string | undefined,
           phone: (parent.phone as string) ?? "",
-          email: (parent.email as string) ?? "",
+          email: parentEmail,
           occupation: parent.occupation as string | undefined,
           address: parent.address as string | undefined,
           relationship: parent.relationship as string | undefined,
@@ -111,10 +180,19 @@ export async function POST(request: NextRequest) {
       })
       .eq("id", app.id);
 
+    const emailRes = parentEmail
+      ? await sendParentEmail({
+          to: parentEmail,
+          subject: "Raudhatul Iman Academy — Admission Approved",
+          text: `Assalamu Alaikum,\n\nWe are pleased to inform you that ${applicant.full_name} has been approved!\nAdmission Number: ${created.admissionNumber}\n\nYou may now sign in to the Parent Portal using ${parentEmail}.`,
+        })
+      : { sent: false };
+
     return NextResponse.json({
       ok: true,
       status: "approved",
       admissionNumber: created.admissionNumber,
+      email: emailRes,
     });
   } catch (err) {
     return NextResponse.json(

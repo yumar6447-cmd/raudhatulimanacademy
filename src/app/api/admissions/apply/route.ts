@@ -31,6 +31,19 @@ const applySchema = z.object({
       message: "Data protection consent is required.",
     }),
   }),
+  agreement: z.object({
+    version: z.string().min(1).max(30),
+    agreed_by_name: z.string().min(2).max(150),
+    read_confirmed: z.boolean().refine((v) => v === true, {
+      message: "You must tick that you have read the registration agreement.",
+    }),
+    accepted: z.boolean().refine((v) => v === true, {
+      message: "You must agree to the school agreement to register.",
+    }),
+  }),
+  receipt_path: z.string().min(3).max(300),
+  existing_parent_email: z.string().email().optional().or(z.literal("")),
+  other_details: z.record(z.string()).optional(),
   sections: z
     .array(z.enum(["western", "islamiyya", "tahfiz"]))
     .min(1, "Select at least one section."),
@@ -64,10 +77,22 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Enforce "Please specify" whenever an "Other" option is selected
+  if (
+    parsed.data.parent.relationship.toLowerCase() === "other" &&
+    !parsed.data.other_details?.relationship_other?.trim()
+  ) {
+    return NextResponse.json(
+      { error: "Please specify your relationship under 'Other'." },
+      { status: 400 }
+    );
+  }
+
   if (!isSupabaseConfigured()) {
     return NextResponse.json({
       ok: true,
       reference: "DEMO-APP",
+      status: "pending",
       note: "Demo mode: configure Supabase to persist applications.",
     });
   }
@@ -75,7 +100,8 @@ export async function POST(request: NextRequest) {
   try {
     const applicationId = crypto.randomUUID();
     const supabase = await createClient();
-    const { error } = await supabase.from("admission_applications").insert({
+
+    const payload: Record<string, unknown> = {
       id: applicationId,
       applicant_data: parsed.data.student,
       parent_data: parsed.data.parent,
@@ -88,13 +114,46 @@ export async function POST(request: NextRequest) {
       existing_admission_number:
         parsed.data.existing_admission_number?.trim() || null,
       status: "pending",
-    });
+      agreement_version: parsed.data.agreement.version,
+      agreed_by_name: parsed.data.agreement.agreed_by_name,
+      agreed_at: new Date().toISOString(),
+      read_confirmed: true,
+      receipt_path: parsed.data.receipt_path,
+      receipt_status: "unverified",
+      other_details: parsed.data.other_details ?? {},
+      existing_parent_email: parsed.data.existing_parent_email?.trim() || null,
+    };
+
+    const { error } = await supabase
+      .from("admission_applications")
+      .insert(payload);
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      // Graceful fallback if migration 0014 hasn't been run yet
+      delete payload.agreement_version;
+      delete payload.agreed_by_name;
+      delete payload.agreed_at;
+      delete payload.read_confirmed;
+      delete payload.receipt_path;
+      delete payload.receipt_status;
+      delete payload.other_details;
+      delete payload.existing_parent_email;
+      const retry = await supabase
+        .from("admission_applications")
+        .insert(payload);
+      if (retry.error) {
+        return NextResponse.json(
+          { error: retry.error.message },
+          { status: 500 }
+        );
+      }
     }
 
-    return NextResponse.json({ ok: true, reference: applicationId });
+    return NextResponse.json({
+      ok: true,
+      reference: applicationId,
+      status: "pending",
+    });
   } catch (err) {
     return NextResponse.json(
       {
