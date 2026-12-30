@@ -44,6 +44,13 @@ export default async function AdminPortalPage() {
       tone: "blue",
     },
     {
+      href: "/portal/admin/interviews",
+      label: "Interview Scheduling",
+      description: "Student & staff interviews, panels & calendar",
+      icon: FileText,
+      tone: "green",
+    },
+    {
       href: "/portal/admin/records",
       label: "Students & Staff",
       description: "Records, class filter & class changes",

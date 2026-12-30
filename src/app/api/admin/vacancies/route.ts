@@ -59,6 +59,40 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid status." }, { status: 400 });
     }
+
+    if (parsed.data.status === "hired") {
+      const { data: settingsRow } = await supabase
+        .from("school_settings")
+        .select("require_staff_interview")
+        .eq("id", 1)
+        .maybeSingle();
+
+      const requireStaffInterview =
+        (settingsRow as { require_staff_interview?: boolean } | null)
+          ?.require_staff_interview ?? true;
+
+      if (requireStaffInterview) {
+        const { data: completedIv } = await supabase
+          .from("applicant_interviews")
+          .select("id")
+          .eq("application_type", "staff")
+          .eq("application_id", parsed.data.application_id)
+          .eq("status", "completed")
+          .limit(1)
+          .maybeSingle();
+
+        if (!completedIv) {
+          return NextResponse.json(
+            {
+              error:
+                "Interview required before hiring/approval: schedule and record a completed staff interview first.",
+            },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const { error } = await supabase
       .from("vacancy_applications")
       .update({ status: parsed.data.status, reviewed_by: user.id })

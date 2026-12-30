@@ -94,11 +94,49 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true, receipt_status: nextStatus });
   }
 
-  if (app.status !== "pending") {
+  if (
+    app.status !== "pending" &&
+    app.status !== "interview_scheduled" &&
+    app.status !== "interview_completed"
+  ) {
     return NextResponse.json(
       { error: "Application has already been reviewed." },
       { status: 400 }
     );
+  }
+
+  // Enforce "Interview required before approval" when enabled
+  if (parsed.data.decision === "approved") {
+    const { data: settingsRow } = await supabase
+      .from("school_settings")
+      .select("require_student_interview")
+      .eq("id", 1)
+      .maybeSingle();
+
+    const requireStudentInterview =
+      (settingsRow as { require_student_interview?: boolean } | null)
+        ?.require_student_interview ?? true;
+
+    if (requireStudentInterview) {
+      const { data: completedIv } = await supabase
+        .from("applicant_interviews")
+        .select("id")
+        .eq("application_type", "student")
+        .eq("application_id", app.id)
+        .eq("status", "completed")
+        .limit(1)
+        .maybeSingle();
+
+      if (!completedIv) {
+        return NextResponse.json(
+          {
+            error:
+              "Interview required before approval: schedule and record a completed interview first (or disable the requirement in Interview Settings).",
+          },
+          { status: 400 }
+        );
+      }
+    }
   }
 
   const parent = app.parent_data as Record<string, unknown>;

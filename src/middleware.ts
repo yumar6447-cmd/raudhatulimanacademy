@@ -98,6 +98,7 @@ export async function middleware(request: NextRequest) {
       "/portal/chat",
       "/portal/live",
       "/portal/special",
+      "/portal/interviews",
       "/portal/finance-charts",
       "/portal/receipts",
       "/portal/report-card",

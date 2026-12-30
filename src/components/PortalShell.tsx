@@ -40,6 +40,7 @@ const ROLE_MENUS: Record<UserRole, PortalMenuItem[]> = {
     { href: "/portal/teacher", label: "Teacher Dashboard", iconKey: "dashboard" },
     { href: "/portal/teacher/attendance", label: "Mark Attendance", iconKey: "clipboard" },
     { href: "/portal/teacher/results", label: "Results & Tahfiz", iconKey: "file" },
+    { href: "/portal/interviews", label: "Interview Panels", iconKey: "clipboard" },
     { href: "/portal/chat", label: "Parent/Student Chat", iconKey: "chat" },
   ],
   bursar: [
@@ -65,6 +66,7 @@ const ROLE_MENUS: Record<UserRole, PortalMenuItem[]> = {
     { href: "/portal/admin", label: "Admin Dashboard", iconKey: "dashboard" },
     { href: "/portal/admin/super", label: "Super Admin & Roles", iconKey: "shield" },
     { href: "/portal/admin/admissions", label: "Admissions Queue", iconKey: "cap" },
+    { href: "/portal/admin/interviews", label: "Interviews", iconKey: "clipboard" },
     { href: "/portal/admin/policies", label: "Policies & Limits", iconKey: "settings" },
     { href: "/portal/admin/records", label: "Students & Staff", iconKey: "users" },
     { href: "/portal/admin/excel", label: "Excel Import Hub", iconKey: "file" },

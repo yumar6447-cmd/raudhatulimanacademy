@@ -5,6 +5,11 @@ import { calculateStudentInvoice } from "../src/lib/fees/calculator.ts";
 import { PaystackProvider } from "../src/lib/payments/paystack.ts";
 import { computeResultTotalAndGrade } from "../src/lib/results/grading.ts";
 import { checkRateLimit } from "../src/lib/security/rate-limit.ts";
+import {
+  hasTimeSlotConflict,
+  isUnder18,
+  renderInterviewTemplate,
+} from "../src/lib/interviews/service.ts";
 
 test("Three-section student receives one combined invoice using 3-section package price and entrepreneurship fee", () => {
   const invoice = calculateStudentInvoice({
@@ -61,4 +66,57 @@ test("Rate limiter blocks excessive login attempts", () => {
     assert.equal(checkRateLimit(key, 5, 60_000).allowed, true);
   }
   assert.equal(checkRateLimit(key, 5, 60_000).allowed, false);
+});
+
+test("Interview slot conflict blocks double-booked slots and allows non-overlapping or completed slots", () => {
+  const existing = [
+    {
+      id: "iv-1",
+      scheduled_at: "2026-12-31T10:00:00.000Z",
+      duration_minutes: 30,
+      status: "scheduled",
+    },
+    {
+      id: "iv-2",
+      scheduled_at: "2026-12-31T11:00:00.000Z",
+      duration_minutes: 30,
+      status: "completed",
+    },
+  ];
+
+  // Overlapping 10:15 slot must be blocked
+  assert.equal(
+    hasTimeSlotConflict(new Date("2026-12-31T10:15:00.000Z"), 30, existing),
+    true
+  );
+  // Non-overlapping 10:30 slot is allowed
+  assert.equal(
+    hasTimeSlotConflict(new Date("2026-12-31T10:30:00.000Z"), 30, existing),
+    false
+  );
+  // Same 11:00 slot as completed interview is allowed
+  assert.equal(
+    hasTimeSlotConflict(new Date("2026-12-31T11:00:00.000Z"), 30, existing),
+    false
+  );
+});
+
+test("Student under-18 check and multilingual interview template rendering work accurately", () => {
+  assert.equal(isUnder18("2015-01-01"), true);
+  assert.equal(isUnder18("2000-01-01"), false);
+
+  const rendered = renderInterviewTemplate(
+    "Hello {{applicant_name}} at {{date_time}} ({{venue_or_link}}) -> {{response_link}}",
+    {
+      applicant_name: "Amina Ibrahim",
+      date_time: "31 Dec 2026, 10:00",
+      venue_or_link: "Admin Block Room 2",
+      what_to_bring: "Birth Certificate",
+      contact_info: "Admissions",
+      response_link: "https://example.com/interview/abc",
+    }
+  );
+  assert.ok(rendered.includes("Amina Ibrahim"));
+  assert.ok(rendered.includes("Admin Block Room 2"));
+  assert.ok(rendered.includes("https://example.com/interview/abc"));
 });
